@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Spinner } from "../spinner";
 import { loginAction } from "./actions";
 import { initialLoginState } from "./login-state";
@@ -50,7 +50,27 @@ function FieldError({ id, messages }: { id: string; messages: string[] }) {
   );
 }
 
+// Browsers keep whole pages in a "back/forward cache" and bring them back exactly
+// as they were, typed email included. When that happens the browser fires
+// "pageshow" with persisted = true, and we start from a fresh, empty form (a new
+// key makes React throw the old form away, including its error message).
 export function LoginForm() {
+  const [formKey, setFormKey] = useState(0);
+
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setFormKey((key) => key + 1);
+      }
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  return <LoginFields key={formKey} />;
+}
+
+function LoginFields() {
   const [state, formAction, pending] = useActionState(loginAction, initialLoginState);
   const [showPassword, setShowPassword] = useState(false);
   const emailErrors = state.fieldErrors?.email;
@@ -78,7 +98,10 @@ export function LoginForm() {
           name="email"
           type="email"
           inputMode="email"
-          autoComplete="username"
+          // "off" tells the browser not to refill this field when someone comes back
+          // to the page with Back/Forward, and not to suggest earlier entries. The
+          // email is only kept by the app itself, after a wrong password (see state.email).
+          autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

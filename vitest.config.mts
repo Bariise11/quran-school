@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.{ts,tsx}"],
     // Refuses to start unless TEST_DATABASE_URL names a database ending in _test.
     setupFiles: ["./tests/setup.ts"],
     // Later tests share one database, so run test files one after another.
