@@ -149,6 +149,14 @@ Enum columns (role, status, lesson type, ...) are real PostgreSQL enum types in 
 - **Dates:** birth date, joined date, lesson date and attendance date are date-only columns (`@db.Date`, no time). `created_at` and `decided_at` are timestamps with time zone (`@db.Timestamptz(3)`), so they stay correct when the server and the users are in different time zones.
 - **Indexes:** PostgreSQL does not index foreign keys by itself, so the schema has `@@index` on the link columns we search by (for example all plans of a student, or all `PENDING` plans for the teacher's review queue). The attendance unique rule also acts as its index.
 
+## Time zone: connections must run in UTC
+
+The Prisma adapter writes times as UTC and reads them back ignoring the time zone PostgreSQL reports, so it is only correct when the connection itself is in UTC. If a connection used the server's own zone (this laptop's PostgreSQL is set to `Africa/Nairobi`, +3), every time written by the app would be stored 3 hours off, sessions would expire at the wrong moment, and a server with a different setting would behave differently from this one.
+
+`src/lib/prisma.ts` therefore opens every connection with the startup option `-c timezone=UTC`. `tests/database-time.test.ts` checks it by writing a time through Prisma and reading the raw stored moment through a separate plain connection.
+
+If the production hosting puts a connection pooler in front of PostgreSQL that rejects startup options, the connection will fail loudly; the zone then has to be set another way (and that test must still pass).
+
 ## Not enforced by the database (the app must check)
 
 - `classes.teacher_id` must be a user with role `TEACHER`; `students.parent_id` must have role `PARENT`; `decided_by` must be a `TEACHER` or `ADMIN`.
