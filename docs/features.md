@@ -50,7 +50,8 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Login page and dashboard, green/cream/gold design, light and dark mode, phone layout | BUILT |
 | Login form never filled by a browser or password manager; typed email kept after a wrong password | BUILT |
 | Database v1: 11 tables with check rules (users, sessions, classes, students, lessons, mistakes, attendance, plans, messages, agent_logs, failed_logins) | BUILT |
-| Automated tests (294) against a separate test database | BUILT |
+| Migration (a): `users.status` (only ACTIVE can sign in), parent and teacher link tables, settings, append-only audit table, empty Quran reference tables | BUILT |
+| Automated tests (328) against a separate test database | BUILT |
 
 ## Remaining features
 

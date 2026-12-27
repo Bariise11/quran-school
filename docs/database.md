@@ -1,8 +1,25 @@
 # Database design
 
-> **This file describes the schema as it is today (v1).** The proposed changes for the new features
-> (sign-up approval, many-to-many links, page and juz tracking, fees, exams, audit logs) are in
-> `docs/plan.md`. They are a proposal and are **not** built yet.
+> **Migration (a) of `docs/plan.md` is applied** (`20261227140000_people_links_reference`). The rest of
+> this file still describes schema v1; where it disagrees with the list below, **the list wins**.
+> Later migrations (b: learning, c: money, exams and certificates) are not built yet.
+>
+> What migration (a) changed:
+> - `users.is_active` is replaced by `status` (`PENDING`, `ACTIVE`, `SUSPENDED`, `REMOVED`) plus `phone`,
+>   `status_reason`, `status_changed_at`, `status_changed_by`. Only `ACTIVE` can sign in. A pending admin is
+>   refused, and a suspended or removed user must have a reason and a time.
+> - `classes.teacher_id` and `students.parent_id` are gone. They are replaced by the link tables
+>   `class_teachers` (one MAIN teacher per class at most, any number of assistants) and
+>   `student_guardians` (several guardians per student, one primary at most). `classes.is_active` and
+>   `students.left_on` / `left_reason` were added.
+> - New tables: `signup_attempts`, `reference_sources`, `surahs`, `quran_ayahs` (page 1 to 604 and juz 1 to 30
+>   per ayah, no Quran text; the database refuses an ayah number above the surah's count; still **empty**
+>   until the verified import), `school_settings` (one row: USD, week starts Saturday, school days
+>   Saturday to Wednesday, the three "falling behind" thresholds) and `audit_logs` (append-only).
+> - The check rules are hand-written SQL at the end of the migration file, and tested in
+>   `tests/schema-rules.test.ts`.
+> - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a
+>   generic "foreign key" message, so the tests check the result, not the message.
 
 PostgreSQL (local PostgreSQL for development), described with **Prisma ORM 7** in `prisma/schema.prisma`.
 

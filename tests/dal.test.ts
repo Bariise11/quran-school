@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUser, requireRole, requireUser } from "@/lib/dal";
 import { createSession, getSessionUser, deleteSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role, UserStatus } from "@/generated/prisma/enums";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
 
 // Only the Next.js pieces are replaced. The database and the auth code are real.
@@ -38,7 +38,7 @@ function sendCookie(token: string | undefined) {
   } as never);
 }
 
-async function sessionFor(role: Role, options: { isActive?: boolean } = {}) {
+async function sessionFor(role: Role, options: { status?: UserStatus } = {}) {
   const user = await createTestUser({ role, ...options });
   const { token } = await createSession(user.id, new Date());
   return { user, token };
@@ -138,7 +138,7 @@ describe("getCurrentUser", () => {
     sendCookie(expired.token);
     expect(await getCurrentUser()).toBeNull();
 
-    const gone = await sessionFor("PARENT", { isActive: false });
+    const gone = await sessionFor("PARENT", { status: "REMOVED" });
     sendCookie(gone.token);
     expect(await getCurrentUser()).toBeNull();
   });

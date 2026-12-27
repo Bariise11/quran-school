@@ -57,6 +57,33 @@ enum AttendanceStatus {
   @@map("attendance_status")
 }
 
+// Only ACTIVE users can sign in. PENDING = signed up, waiting for the admin.
+// SUSPENDED = locked out for now. REMOVED = deactivated (history is kept).
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REMOVED
+
+  @@map("user_status")
+}
+
+enum GuardianRelationship {
+  MOTHER
+  FATHER
+  GUARDIAN
+  OTHER
+
+  @@map("guardian_relationship")
+}
+
+enum ClassTeacherRole {
+  MAIN
+  ASSISTANT
+
+  @@map("class_teacher_role")
+}
+
 // Shared by plans and messages: the teacher approval state.
 enum ApprovalStatus {
   PENDING
@@ -83,21 +110,31 @@ enum AgentLogStatus {
 // ---------- People and classes ----------
 
 model User {
-  id           Int      @id @default(autoincrement())
-  fullName     String   @map("full_name")
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         Role
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                Int        @id @default(autoincrement())
+  fullName          String     @map("full_name")
+  email             String     @unique
+  passwordHash      String     @map("password_hash")
+  role              Role
+  phone             String?
+  status            UserStatus @default(PENDING)
+  statusReason      String?    @map("status_reason")
+  statusChangedAt   DateTime?  @map("status_changed_at") @db.Timestamptz(3)
+  statusChangedById Int?       @map("status_changed_by")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  taughtClasses   Class[]
-  children        Student[]
+  statusChangedBy User?  @relation("StatusChanges", fields: [statusChangedById], references: [id], onDelete: Restrict)
+  statusChanges   User[] @relation("StatusChanges")
+
+  classLinks      ClassTeacher[]
+  guardianLinks   StudentGuardian[]
+  auditLogs       AuditLog[]
   decidedPlans    Plan[]
   decidedMessages Message[]
   agentLogs       AgentLog[]
   sessions        Session[]
 
+  @@index([statusChangedById])
+  @@index([status])
   @@map("users")
 }
 
@@ -136,27 +173,27 @@ model FailedLogin {
 model Class {
   id        Int      @id @default(autoincrement())
   name      String
-  teacherId Int      @map("teacher_id")
+  isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  teacher  User      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  teachers ClassTeacher[]
   students Student[]
 
-  @@index([teacherId])
   @@map("classes")
 }
 
 model Student {
-  id          Int      @id @default(autoincrement())
-  fullName    String   @map("full_name")
-  dateOfBirth DateTime @map("date_of_birth") @db.Date
-  classId     Int      @map("class_id")
-  parentId    Int      @map("parent_id")
-  joinedOn    DateTime @map("joined_on") @db.Date
-  isActive    Boolean  @default(true) @map("is_active")
+  id          Int       @id @default(autoincrement())
+  fullName    String    @map("full_name")
+  dateOfBirth DateTime  @map("date_of_birth") @db.Date
+  classId     Int       @map("class_id")
+  joinedOn    DateTime  @map("joined_on") @db.Date
+  isActive    Boolean   @default(true) @map("is_active")
+  leftOn      DateTime? @map("left_on") @db.Date
+  leftReason  String?   @map("left_reason")
 
-  class  Class @relation(fields: [classId], references: [id], onDelete: Restrict)
-  parent User  @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  class     Class             @relation(fields: [classId], references: [id], onDelete: Restrict)
+  guardians StudentGuardian[]
 
   lessons    Lesson[]
   attendance Attendance[]
@@ -165,8 +202,145 @@ model Student {
   agentLogs  AgentLog[]
 
   @@index([classId])
-  @@index([parentId])
   @@map("students")
+}
+
+// ---------- Links: who may see which student ----------
+
+// A student can have several parents or guardians; a parent can have several
+// children. Only the admin creates these links.
+model StudentGuardian {
+  studentId        Int                  @map("student_id")
+  parentId         Int                  @map("parent_id")
+  relationship     GuardianRelationship
+  isPrimary        Boolean              @default(false) @map("is_primary")
+  receivesMessages Boolean              @default(true) @map("receives_messages")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  parent  User    @relation(fields: [parentId], references: [id], onDelete: Restrict)
+
+  @@id([studentId, parentId])
+  @@index([parentId])
+  @@map("student_guardians")
+}
+
+// A class can have a main teacher and assistants; a teacher can have several classes.
+model ClassTeacher {
+  classId    Int              @map("class_id")
+  teacherId  Int              @map("teacher_id")
+  role       ClassTeacherRole
+  assignedOn DateTime         @default(now()) @map("assigned_on") @db.Timestamptz(3)
+
+  class   Class @relation(fields: [classId], references: [id], onDelete: Restrict)
+  teacher User  @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@id([classId, teacherId])
+  @@index([teacherId])
+  @@map("class_teachers")
+}
+
+// One row per public sign-up attempt, to limit abuse (like failed_logins).
+model SignupAttempt {
+  id        Int      @id @default(autoincrement())
+  email     String
+  ipAddress String?  @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("signup_attempts")
+}
+
+// ---------- Verified Quran reference (numbers only, no Quran text) ----------
+
+// Where the reference data came from, so it can be checked and credited.
+model ReferenceSource {
+  id          Int      @id @default(autoincrement())
+  name        String
+  url         String
+  licence     String
+  version     String?
+  retrievedAt DateTime @map("retrieved_at") @db.Timestamptz(3)
+  sha256      String
+
+  surahs Surah[]
+
+  @@map("reference_sources")
+}
+
+model Surah {
+  number      Int    @id
+  ayahCount   Int    @map("ayah_count")
+  // Names are labels for people to read, not Quran text.
+  nameLatin   String @map("name_latin")
+  nameEnglish String @map("name_english")
+  sourceId    Int    @map("source_id")
+
+  ayahs  QuranAyah[]
+  source ReferenceSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@index([sourceId])
+  @@map("surahs")
+}
+
+// All 6,236 ayahs with their mushaf page (1-604) and juz (1-30). No text.
+model QuranAyah {
+  surahNumber Int @map("surah_number")
+  ayahNumber  Int @map("ayah_number")
+  page        Int
+  juz         Int
+
+  surah Surah @relation(fields: [surahNumber], references: [number], onDelete: Restrict)
+
+  @@id([surahNumber, ayahNumber])
+  @@index([page])
+  @@index([juz])
+  @@map("quran_ayahs")
+}
+
+// ---------- School settings and audit trail ----------
+
+// Exactly one row (id = 1), enforced by a check rule.
+model SchoolSettings {
+  id                    Int      @id @default(1)
+  schoolName            String?  @map("school_name")
+  currency              String   @default("USD")
+  timezone              String   @default("UTC")
+  // ISO weekday numbers: 1 = Monday ... 7 = Sunday. Default: Saturday to Wednesday.
+  weekStartDay          Int      @default(6) @map("week_start_day")
+  schoolDays            Int[]    @default([6, 7, 1, 2, 3]) @map("school_days")
+  receiptPrefix         String   @default("R") @map("receipt_prefix")
+  certificatePrefix     String   @default("C") @map("certificate_prefix")
+  certificateSignatory  String?  @map("certificate_signatory")
+  // "Falling behind" thresholds used by the agent's flags.
+  noLessonDays          Int      @default(7) @map("no_lesson_days")
+  minAttendancePercent  Int      @default(75) @map("min_attendance_percent")
+  attendanceWindowWeeks Int      @default(4) @map("attendance_window_weeks")
+  revisionOverdueDays   Int      @default(14) @map("revision_overdue_days")
+  updatedAt             DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@map("school_settings")
+}
+
+// Written in the same transaction as the action it records. Never edited or deleted.
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?     @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  summary    String
+  details    Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }
 
 // ---------- Lessons and mistakes ----------

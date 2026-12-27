@@ -64,7 +64,7 @@ export async function getSessionUser(
       id: true,
       expiresAt: true,
       user: {
-        select: { id: true, fullName: true, email: true, role: true, isActive: true },
+        select: { id: true, fullName: true, email: true, role: true, status: true },
       },
     },
   });
@@ -79,8 +79,9 @@ export async function getSessionUser(
     return null;
   }
 
-  // Deactivated: remove all of this person's sessions, not just this one.
-  if (!session.user.isActive) {
+  // Not ACTIVE (suspended, removed, or never approved): remove all of this
+  // person's sessions, not just this one.
+  if (session.user.status !== "ACTIVE") {
     await revokeUserSessions(session.user.id);
     return null;
   }

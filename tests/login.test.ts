@@ -91,7 +91,7 @@ describe("a successful login", () => {
 describe("unknown email, wrong password and deactivated user all give the same answer", () => {
   it("returns exactly the same result for all three", async () => {
     await createTestUser({ email: "real@school.com", passwordHash });
-    await createTestUser({ email: "gone@school.com", passwordHash, isActive: false });
+    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
 
     const unknownEmail = await login({ email: "nobody@school.com", password: PASSWORD }, T0);
     const wrongPassword = await login({ email: "real@school.com", password: WRONG }, T0);
@@ -107,7 +107,7 @@ describe("unknown email, wrong password and deactivated user all give the same a
 
   it("creates no session for any of them", async () => {
     await createTestUser({ email: "real@school.com", passwordHash });
-    await createTestUser({ email: "gone@school.com", passwordHash, isActive: false });
+    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
 
     await login({ email: "nobody@school.com", password: PASSWORD }, T0);
     await login({ email: "real@school.com", password: WRONG }, T0);
@@ -116,8 +116,20 @@ describe("unknown email, wrong password and deactivated user all give the same a
     expect(await sessionCount()).toBe(0);
   });
 
+  it.each(["PENDING", "SUSPENDED", "REMOVED"] as const)(
+    "refuses a %s account with the right password, with the same answer and no session",
+    async (status) => {
+      await createTestUser({ email: "blocked@school.com", role: "PARENT", passwordHash, status });
+
+      const result = await login({ email: "blocked@school.com", password: PASSWORD }, T0);
+
+      expect(result).toEqual(INVALID_CREDENTIALS);
+      expect(await sessionCount()).toBe(0);
+    },
+  );
+
   it("counts each of them as a failed login (normalized email, with the IP)", async () => {
-    await createTestUser({ email: "gone@school.com", passwordHash, isActive: false });
+    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
 
     await login({ email: "  Nobody@School.com", password: PASSWORD, ip: "203.0.113.7" }, T0);
     await login({ email: "gone@school.com", password: PASSWORD, ip: "203.0.113.7" }, T0);
@@ -132,7 +144,7 @@ describe("unknown email, wrong password and deactivated user all give the same a
     const ok = await login({ email: "ali@school.com", password: PASSWORD }, T0);
     expect(ok.ok).toBe(true);
 
-    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+    await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
     const again = await login({ email: "ali@school.com", password: PASSWORD }, at(MIN));
     expect(again).toEqual(INVALID_CREDENTIALS);
     expect(ok.ok && (await getSessionUser(ok.token, at(MIN)))).toBeNull();
@@ -278,7 +290,7 @@ describe("an unknown email takes about as long as a wrong password (dummy hash)"
     const SAMPLES = 5;
     for (let i = 0; i < SAMPLES; i++) {
       await createTestUser({ email: `real${i}@school.com`, passwordHash });
-      await createTestUser({ email: `gone${i}@school.com`, passwordHash, isActive: false });
+      await createTestUser({ email: `gone${i}@school.com`, passwordHash, status: "REMOVED" });
     }
     // Warm up, so the one-off start-up cost is not counted.
     await login({ email: "warmup@school.com", password: PASSWORD }, T0);

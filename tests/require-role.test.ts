@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError, UnauthenticatedError, requireRole } from "@/lib/auth/require-role";
 import { createSession, deleteSession, generateSessionToken } from "@/lib/auth/session";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role, UserStatus } from "@/generated/prisma/enums";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
 
 const T0 = new Date("2026-01-01T08:00:00.000Z");
@@ -11,7 +11,7 @@ const ROLES: Role[] = ["ADMIN", "TEACHER", "PARENT"];
 beforeEach(resetDatabase);
 afterAll(disconnect);
 
-async function sessionFor(role: Role, options: { isActive?: boolean } = {}) {
+async function sessionFor(role: Role, options: { status?: UserStatus } = {}) {
   const user = await createTestUser({ role, ...options });
   const { token } = await createSession(user.id, T0);
   return { user, token };
@@ -93,7 +93,7 @@ describe("requireRole: not logged in (401)", () => {
   it("refuses a deactivated user, whatever their role", async () => {
     for (const role of ROLES) {
       const { user, token } = await sessionFor(role);
-      await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+      await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
       await expectUnauthenticated(token);
     }
   });

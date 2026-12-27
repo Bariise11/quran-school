@@ -88,7 +88,7 @@ describe("what login does, and does not do, behind the scenes", () => {
   });
 
   it("an inactive user's password is still checked (same work), but no session is created", async () => {
-    await createTestUser({ email: "gone@school.com", passwordHash, isActive: false });
+    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
 
     const result = await login({ email: "gone@school.com", password: PASSWORD }, T0);
 

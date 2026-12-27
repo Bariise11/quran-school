@@ -1,9 +1,9 @@
 # Plan: database changes and build order
 
-> **Status: PROPOSAL. Not approved. Nothing in this file has been built.**
-> Do not write code for anything here until the user has approved the plan. The feature list is in
-> `docs/features.md`; this file says how to build it. The current database is described in
-> `docs/database.md` (schema v1).
+> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Day 1 is in progress.**
+> The deployment part of Day 1 is deferred until the user has bought hosting and a domain.
+> The feature list is in `docs/features.md`; this file says how to build it. The current database is
+> described in `docs/database.md` (schema v1).
 
 ## 1. Why change the database now
 
@@ -181,20 +181,24 @@ this order, never touching the core (R1 to R6, N1, and the agent's approval rule
 | Public sign-up abuse | rate limit, honeypot, approval needed, nothing accessible while pending |
 | Scope too large | cut line above; the demo must show the agent loop working before the other features |
 
-## 7. Decisions needed from you (Day 0)
+## 7. Decisions (approved 27 December 2026)
 
-1. **Hosting and domain.** Paid hosting is required. Options: (a) a small VPS (Node and PostgreSQL on
-   it, with backups), or (b) a paid platform plan plus a managed PostgreSQL with a direct connection.
-   Which budget and provider? Which domain name?
-2. **Currency and fees.** Which currency? Monthly fee per student or per class? Sibling discounts?
-3. **Mushaf.** Assumed: the standard 604-page Madani mushaf. Confirm.
-4. **Language.** English screens for now, with Arabic names stored and displayed? Arabic screens later?
-5. **Who signs up.** Parents and teachers. May a parent state which child they are, or does the admin link everything? (Recommended: the admin links.)
-6. **AI provider and budget.** Which provider and model, who creates the API key, and what monthly
-   limit? (Pricing and model choice will be checked in the provider's current documentation on Day 6.)
-7. **"Falling behind" thresholds.** Starting values to confirm: no new lesson for 7 days, attendance
-   under 75% over 4 weeks, revision overdue by 14 days. They will be settings, not hard-coded.
-8. **School week.** Which days are school days, and which day does the week start on?
-9. **Ratings.** 1 to 5 for both behavior and performance? Daily, weekly, or both?
-10. **Certificates.** Wording, who signs, and whether anyone needs to verify one online.
-11. **Demo data.** The rule is no invented data. Will you enter real records for the demo, or should the demo use only the screens and the test database?
+1. **Hosting.** A paid Railway plan for the app and PostgreSQL. Domain name and budget: **not decided yet**.
+   Prices are checked and reported before anything is bought. Nothing is deployed until hosting and
+   the domain are bought.
+2. **Money.** Currency USD. One monthly fee per student. Partial payments allowed. (Stored as whole cents.)
+3. **Mushaf.** The 604-page Madani mushaf.
+4. **Language.** English screens; Arabic names allowed (stored and shown as typed).
+5. **Sign-up.** Parents and teachers sign up. Only the admin links children to parents.
+6. **AI.** Claude API, key created by the user and kept server-side only. Model chosen from current
+   pricing (see the report, not fixed here). Monthly budget: **not decided yet**; the daily cost cap in
+   the app will be a setting.
+7. **"Falling behind" thresholds.** No new lesson for 7 days; attendance under 75% over 4 weeks;
+   revision overdue by 14 days. These are settings, not hard-coded.
+8. **School week.** School days Saturday to Wednesday. The week starts on Saturday.
+9. **Ratings.** 1 to 5, recorded weekly.
+10. **Certificates.** Simple wording. Signatory: **not decided yet** (left blank in the settings).
+11. **Data.** No invented data presented as real. The user will try to obtain real records from a
+    Quran school, with consent. Until then, only the screens and the separate test database are used.
+
+**Still open:** domain name and budget, AI monthly budget, certificate signatory, number of days left.

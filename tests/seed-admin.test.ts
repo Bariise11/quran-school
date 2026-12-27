@@ -18,7 +18,7 @@ describe("it creates one admin", () => {
     expect(result).toEqual({ status: "created", email: "admin@school.com" });
     expect(await userCount()).toBe(1);
     const admin = await prisma.user.findFirstOrThrow();
-    expect(admin).toMatchObject({ fullName: "School Admin", email: "admin@school.com", role: "ADMIN", isActive: true });
+    expect(admin).toMatchObject({ fullName: "School Admin", email: "admin@school.com", role: "ADMIN", status: "ACTIVE" });
   });
 
   it("saves the email trimmed and lower-case, and the name trimmed", async () => {
@@ -92,11 +92,11 @@ describe("running it again changes nothing", () => {
   });
 
   it("does nothing if the only admin is deactivated (it does not create or reactivate)", async () => {
-    await createTestUser({ role: "ADMIN", email: "old-admin@school.com", isActive: false });
+    await createTestUser({ role: "ADMIN", email: "old-admin@school.com", status: "REMOVED" });
     const result = await seedAdmin(VALID);
     expect(result).toEqual({ status: "already_exists" });
     expect(await userCount()).toBe(1);
-    expect((await prisma.user.findFirstOrThrow()).isActive).toBe(false);
+    expect((await prisma.user.findFirstOrThrow()).status).toBe("REMOVED");
   });
 });
 

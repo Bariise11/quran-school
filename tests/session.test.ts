@@ -63,7 +63,7 @@ describe("getSessionUser", () => {
       role: "PARENT",
     });
     expect(found).not.toHaveProperty("passwordHash");
-    expect(found).not.toHaveProperty("isActive");
+    expect(found).not.toHaveProperty("status");
   });
 
   it("returns null for a well-formed token that was never issued", async () => {
@@ -211,7 +211,7 @@ describe("deactivated users lose access", () => {
     const { token } = await createSession(user.id, T0);
     expect(await getSessionUser(token, T0)).not.toBeNull();
 
-    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+    await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
 
     expect(await getSessionUser(token, T0)).toBeNull();
   });
@@ -222,7 +222,7 @@ describe("deactivated users lose access", () => {
     const laptop = await createSession(user.id, T0);
     await createSession(user.id, T0);
     const otherSession = await createSession(other.id, T0);
-    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+    await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
 
     await getSessionUser(laptop.token, T0);
 
@@ -233,10 +233,10 @@ describe("deactivated users lose access", () => {
   it("does not bring old sessions back if the user is reactivated", async () => {
     const user = await createTestUser();
     const { token } = await createSession(user.id, T0);
-    await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+    await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
     expect(await getSessionUser(token, T0)).toBeNull();
 
-    await prisma.user.update({ where: { id: user.id }, data: { isActive: true } });
+    await prisma.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
     expect(await getSessionUser(token, T0)).toBeNull();
   });
 

@@ -103,16 +103,16 @@ async function attempt(input: LoginInput, ip: string | null, now: Date): Promise
       fullName: true,
       email: true,
       role: true,
-      isActive: true,
+      status: true,
       passwordHash: true,
     },
   });
   const hashToCheck = user ? user.passwordHash : await dummyHash;
   const passwordMatches = await verifyPassword(password, hashToCheck);
 
-  // 4. Every failure looks the same, including a deactivated user with the
-  //    right password. No session is created for anyone inactive.
-  if (!user || !user.isActive || !passwordMatches) {
+  // 4. Every failure looks the same, including a pending, suspended or removed
+  //    user with the right password. Only an ACTIVE user gets a session.
+  if (!user || user.status !== "ACTIVE" || !passwordMatches) {
     await recordFailedLogin({ email, ip }, now);
     return { ok: false, reason: "invalid_credentials", message: INVALID_CREDENTIALS_MESSAGE };
   }

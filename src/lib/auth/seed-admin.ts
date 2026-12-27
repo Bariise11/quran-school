@@ -65,7 +65,7 @@ export async function seedAdmin(input: SeedAdminInput): Promise<SeedAdminResult>
   }
 
   await prisma.user.create({
-    data: { fullName: name, email, passwordHash: await hashPassword(password), role: "ADMIN", isActive: true },
+    data: { fullName: name, email, passwordHash: await hashPassword(password), role: "ADMIN", status: "ACTIVE" },
   });
   return { status: "created", email };
 }
