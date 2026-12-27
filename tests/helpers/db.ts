@@ -21,16 +21,23 @@ export async function resetDatabase(): Promise<void> {
 
 let counter = 0;
 
-// A user for tests. The password hash is a placeholder: nothing here logs in.
+// A user for tests. Unless a real passwordHash is given, the hash is a
+// placeholder that no password can match.
 export async function createTestUser(
-  options: { role?: Role; isActive?: boolean; email?: string; fullName?: string } = {},
+  options: {
+    role?: Role;
+    isActive?: boolean;
+    email?: string;
+    fullName?: string;
+    passwordHash?: string;
+  } = {},
 ) {
   counter += 1;
   return prisma.user.create({
     data: {
       fullName: options.fullName ?? `Test User ${counter}`,
       email: options.email ?? `user${counter}@example.invalid`,
-      passwordHash: "not-a-real-hash",
+      passwordHash: options.passwordHash ?? "not-a-real-hash",
       role: options.role ?? "TEACHER",
       isActive: options.isActive ?? true,
     },
