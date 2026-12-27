@@ -16,6 +16,12 @@
 >   per ayah, no Quran text; the database refuses an ayah number above the surah's count; still **empty**
 >   until the verified import), `school_settings` (one row: USD, week starts Saturday, school days
 >   Saturday to Wednesday, the three "falling behind" thresholds) and `audit_logs` (append-only).
+> - **Quran reference (imported 27 December 2026):** `surahs` (114) and `quran_ayahs` (6,236) are filled by
+>   `npm run quran:import` from Tanzil's `quran-data.xml` (kept in `data/reference/`, CC BY, credit shown in the
+>   app). The import runs only if the file's shape and known boundaries are right **and** a second source
+>   (`npm run quran:fetch-second`, api.quran.com, numbers only) agrees on every ayah; otherwise it prints all
+>   differences and saves nothing. Both sources, their licence and SHA-256 checksums are in `reference_sources`.
+>   It never overwrites existing data.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

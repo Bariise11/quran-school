@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import type { Role } from "@/generated/prisma/enums";
 import { requireUser } from "@/lib/dal";
+import { DataCredit } from "../_components/data-credit";
 import { GeometricPattern } from "../_components/geometric-pattern";
 import { Logo } from "../_components/logo";
 import { logoutAction } from "./actions";
@@ -81,6 +82,10 @@ async function Dashboard() {
           </section>
         </div>
       </main>
+
+      <footer className="px-4 pb-6 text-center sm:px-6">
+        <DataCredit />
+      </footer>
     </div>
   );
 }

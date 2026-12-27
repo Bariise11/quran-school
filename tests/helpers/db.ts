@@ -15,7 +15,7 @@ export async function assertConnectedToTestDatabase(): Promise<void> {
 export async function resetDatabase(): Promise<void> {
   await assertConnectedToTestDatabase();
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE "agent_logs", "attendance", "mistakes", "lessons", "plans", "messages", "student_guardians", "class_teachers", "students", "classes", "sessions", "failed_logins", "signup_attempts", "audit_logs", "users" RESTART IDENTITY CASCADE`,
+    `TRUNCATE TABLE "agent_logs", "attendance", "mistakes", "lessons", "plans", "messages", "student_guardians", "class_teachers", "students", "classes", "sessions", "failed_logins", "signup_attempts", "audit_logs", "quran_ayahs", "surahs", "reference_sources", "users" RESTART IDENTITY CASCADE`,
   );
 }
 

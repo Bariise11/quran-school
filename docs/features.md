@@ -51,7 +51,8 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Login form never filled by a browser or password manager; typed email kept after a wrong password | BUILT |
 | Database v1: 11 tables with check rules (users, sessions, classes, students, lessons, mistakes, attendance, plans, messages, agent_logs, failed_logins) | BUILT |
 | Migration (a): `users.status` (only ACTIVE can sign in), parent and teacher link tables, settings, append-only audit table, empty Quran reference tables | BUILT |
-| Automated tests (328) against a separate test database | BUILT |
+| Verified Quran reference imported: 114 surahs, 6,236 ayahs, page (1-604) and juz (1-30) per ayah, cross-checked ayah by ayah against a second source with 0 differences; the importer stops and shows differences instead of choosing; Tanzil credit shown on the login page and dashboard | BUILT |
+| Automated tests (357) against a separate test database | BUILT |
 
 ## Remaining features
 
@@ -112,7 +113,9 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 
 ## New features
 
-### N1. Page and juz tracking from a verified source — TODO
+### N1. Page and juz tracking from a verified source — PARTLY BUILT
+**Done (27 December 2026):** the reference tables are imported and cross-checked (see below). **Still to do:** using
+pages and juz in lessons, progress and plans (Days 4 and 6).
 - Pages (the standard 604-page Madani mushaf) and the 30 juz, for every student's progress and every
   plan, lesson and report.
 - Source: Tanzil's metadata file (`quran-data.xml`): 114 surahs, 6,236 ayahs, 604 pages, 30 juz,

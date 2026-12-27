@@ -1,0 +1,2 @@
+# Keep the reference file byte-for-byte as downloaded: its SHA-256 is recorded in the database.
+/data/reference/quran-data.xml -text

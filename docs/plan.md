@@ -147,7 +147,7 @@ with a report against `docs/requirements.md`. After every day the app is deploye
 | Day | What gets built | Done when |
 |---|---|---|
 | **0** (before coding) | You answer the decisions in section 7; you buy the domain and paid hosting (lead time matters) | decisions recorded in this file |
-| **1** | Migration (a): `users.status`, `student_guardians`, `class_teachers`, settings, audit, reference tables. **Import and cross-check the page/juz data.** Login honours the new statuses. **First deployment** to the real domain with HTTPS and the production database | tests pass; the current app is live on the domain; the import checks pass |
+| **1** (migration and import done; deployment deferred) | Migration (a): `users.status`, `student_guardians`, `class_teachers`, settings, audit, reference tables. **Import and cross-check the page/juz data.** Login honours the new statuses. **First deployment** to the real domain with HTTPS and the production database | tests pass; the current app is live on the domain; the import checks pass |
 | **2** | Public **sign-up**, the **approval queue**, admin **add, edit, suspend, remove** for users; audit entries; sessions revoked on suspend | a parent signs up, is approved, signs in; a suspended user is locked out at once |
 | **3** | Admin: **classes, students, parent-child links, teacher assignment**; the scoped-access helpers; an **authorization matrix test** (each role against each kind of record) | teacher sees only own classes, parent only own children, proven by tests |
 | **4** | Teacher: **attendance**, **lesson entry** (ayah range, pages and juz filled in), **mistakes**, progress table kept in step, **progress view** | a lesson updates pages and juz progress; recompute equals incremental |

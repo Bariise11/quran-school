@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/dal";
+import { DataCredit } from "../_components/data-credit";
 import { BrandPanel } from "./brand-panel";
 import { LoginForm } from "./login-form";
 
@@ -24,6 +25,8 @@ export default function LoginPage() {
               <LoginOrContinue />
             </Suspense>
           </div>
+
+          <DataCredit className="mt-10 text-center" />
         </div>
       </section>
     </main>
