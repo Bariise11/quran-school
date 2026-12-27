@@ -132,7 +132,7 @@ What they enforce, so even a bug in our code cannot break them:
 
 Enum columns (role, status, lesson type, ...) are real PostgreSQL enum types in Prisma 7, so the database already refuses any value that is not in the list. No check is needed for those.
 
-> **Not tested yet.** This SQL has not been run against a database. We will run it for the first time when we create the first migration on local PostgreSQL.
+> **Tested.** This SQL is part of the first migration (`prisma/migrations/*_init/migration.sql`) and was applied to local PostgreSQL. In throwaway transactions (rolled back, no rows kept) a lesson or plan with surah 115 was rejected; a plan `APPROVED` without `decided_by`, a `PENDING` plan that already had `decided_by`, a `REJECTED` message without `decided_at`, and a plan with `end_ayah < start_ayah` were all rejected; a valid lesson (surah 114) and a fully decided `APPROVED` plan were accepted.
 
 ## Design choices and assumptions
 
