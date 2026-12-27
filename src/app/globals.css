@@ -1,26 +1,103 @@
 @import "tailwindcss";
 
+/*
+  Colours: deep green, warm cream and soft gold.
+  Every text and control pair below is checked by tests/contrast.test.ts
+  (WCAG: 4.5:1 for text, 3:1 for borders and focus rings), in light and dark.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light dark;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --background: #f8f3e6; /* warm cream page */
+  --surface: #fffcf3; /* cards and inputs */
+  --foreground: #17251e; /* main text */
+  --muted: #556359; /* secondary text */
+  --line: #ddd4bb; /* soft dividers */
+  --field: #6b7d73; /* input borders */
+
+  --brand: #0f4c3a; /* deep green panels and bars */
+  --brand-foreground: #fbf6e8; /* text on green */
+  --brand-muted: #c9dccf; /* softer text on green */
+
+  --primary: #0f4c3a; /* main button */
+  --primary-hover: #0b3b2d;
+  --primary-foreground: #fbf6e8;
+
+  --gold: #c9a24a; /* decoration only */
+  --gold-text: #74530f; /* gold text on cream */
+  --pill: #f1e4b8;
+  --pill-text: #5a410b;
+
+  --danger: #a8200f;
+  --danger-bg: #fdecea;
+  --danger-line: #f0b4ad;
+
+  --ring: #0f4c3a; /* focus */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #0b1410;
+    --surface: #111e18;
+    --foreground: #ece9dc;
+    --muted: #a5b5ab;
+    --line: #263a30;
+    --field: #6f8b7c;
+
+    --brand: #0d3b2d;
+    --brand-foreground: #f5efd8;
+    --brand-muted: #bcd2c4;
+
+    --primary: #efe8d0;
+    --primary-hover: #fbf5e0;
+    --primary-foreground: #0d3b2d;
+
+    --gold: #d6b45f;
+    --gold-text: #e3c677;
+    --pill: #2b2410;
+    --pill-text: #ebd48e;
+
+    --danger: #ffb4ab;
+    --danger-bg: #3a1512;
+    --danger-line: #7a2a24;
+
+    --ring: #e3c677;
   }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-muted: var(--brand-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-gold: var(--gold);
+  --color-gold-text: var(--gold-text);
+  --color-pill: var(--pill);
+  --color-pill-text: var(--pill-text);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-line: var(--danger-line);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-geist-sans);
+  --font-heading: var(--font-lora);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: var(--gold);
+  color: #1a1405;
 }

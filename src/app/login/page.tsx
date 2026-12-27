@@ -2,24 +2,30 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/dal";
+import { BrandPanel } from "./brand-panel";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">Quran School</h1>
-        <p className="mt-1 text-foreground/70">Sign in to continue.</p>
+    <main className="flex min-h-dvh flex-1 flex-col lg:flex-row">
+      <BrandPanel />
 
-        <div className="mt-8 rounded-2xl border border-foreground/15 p-6">
-          {/* Checking who is logged in reads the cookie, so it sits behind Suspense. */}
-          <Suspense fallback={<FormPlaceholder />}>
-            <LoginOrContinue />
-          </Suspense>
+      {/* On a phone the form sits on a rounded sheet that overlaps the green header. */}
+      <section className="relative z-10 -mt-5 flex flex-1 flex-col items-center justify-start rounded-t-[1.75rem] bg-background px-5 pb-10 pt-9 lg:mt-0 lg:w-1/2 lg:flex-none lg:justify-center lg:rounded-none lg:px-12 lg:py-12">
+        <div className="w-full max-w-sm">
+          <h1 className="font-heading text-3xl font-semibold tracking-tight">Welcome back</h1>
+          <p className="mt-1.5 text-muted">Sign in to continue.</p>
+
+          <div className="mt-8">
+            {/* Checking who is logged in reads the cookie, so it sits behind Suspense. */}
+            <Suspense fallback={<FormPlaceholder />}>
+              <LoginOrContinue />
+            </Suspense>
+          </div>
         </div>
-      </div>
+      </section>
     </main>
   );
 }
@@ -35,9 +41,9 @@ async function LoginOrContinue() {
 function FormPlaceholder() {
   return (
     <div role="status" aria-label="Loading" className="flex animate-pulse flex-col gap-5">
-      <div className="h-12 rounded-lg bg-foreground/10" />
-      <div className="h-12 rounded-lg bg-foreground/10" />
-      <div className="h-12 rounded-lg bg-foreground/10" />
+      <div className="h-12 rounded-xl bg-line" />
+      <div className="h-12 rounded-xl bg-line" />
+      <div className="h-12 rounded-xl bg-line" />
     </div>
   );
 }

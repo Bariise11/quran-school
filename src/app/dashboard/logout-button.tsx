@@ -3,7 +3,8 @@
 import { useFormStatus } from "react-dom";
 import { Spinner } from "../spinner";
 
-// Must be inside the <form action={logoutAction}> to know when it is submitting.
+// Sits in the green top bar. Must be inside the <form action={logoutAction}>
+// to know when it is submitting.
 export function LogoutButton() {
   const { pending } = useFormStatus();
 
@@ -11,7 +12,7 @@ export function LogoutButton() {
     <button
       type="submit"
       disabled={pending}
-      className="flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-foreground/30 px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60"
+      className="flex h-10 items-center justify-center gap-2 rounded-xl border border-brand-foreground/50 px-4 text-sm font-medium text-brand-foreground transition hover:bg-brand-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
     >
       {pending ? (
         <>

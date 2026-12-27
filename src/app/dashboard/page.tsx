@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Role } from "@/generated/prisma/enums";
 import { requireUser } from "@/lib/dal";
+import { GeometricPattern } from "../_components/geometric-pattern";
+import { Logo } from "../_components/logo";
 import { logoutAction } from "./actions";
 import { LogoutButton } from "./logout-button";
 
@@ -15,14 +17,28 @@ const ROLE_LABELS: Record<Role, string> = {
 
 export default function DashboardPage() {
   return (
-    <main className="flex flex-1 justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        {/* Finding out who is logged in reads the cookie, so it sits behind Suspense. */}
-        <Suspense fallback={<DashboardPlaceholder />}>
-          <Dashboard />
-        </Suspense>
+    // Finding out who is logged in reads the cookie, so everything sits behind Suspense.
+    <Suspense fallback={<DashboardPlaceholder />}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function TopBar({ children }: { children?: ReactNode }) {
+  return (
+    <header className="relative overflow-hidden bg-brand text-brand-foreground">
+      <GeometricPattern id="bar-lattice" className="text-gold opacity-20" />
+      {/* same side padding and width limit as the page below, so the edges line up */}
+      <div className="relative px-4 sm:px-6">
+        <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <Logo className="size-9 shrink-0 text-brand-foreground" />
+            <span className="font-heading text-xl font-semibold tracking-tight">Quran School</span>
+          </div>
+          {children}
+        </div>
       </div>
-    </main>
+    </header>
   );
 }
 
@@ -31,37 +47,56 @@ async function Dashboard() {
   const user = await requireUser();
 
   return (
-    <>
-      <p className="text-sm text-foreground/70">Quran School</p>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight break-words">
-        Welcome, {user.fullName}
-      </h1>
+    <div className="flex min-h-dvh flex-1 flex-col">
+      <TopBar>
+        <form action={logoutAction}>
+          <LogoutButton />
+        </form>
+      </TopBar>
 
-      <dl className="mt-6 divide-y divide-foreground/15 rounded-2xl border border-foreground/15">
-        <div className="flex justify-between gap-4 p-4">
-          <dt className="text-foreground/70">Role</dt>
-          <dd className="font-medium">{ROLE_LABELS[user.role]}</dd>
-        </div>
-        <div className="flex justify-between gap-4 p-4">
-          <dt className="text-foreground/70">Email</dt>
-          <dd className="text-right font-medium break-all">{user.email}</dd>
-        </div>
-      </dl>
+      <main className="flex-1 px-4 py-8 sm:px-6 sm:py-14">
+        <div className="mx-auto w-full max-w-3xl">
+          <section
+            aria-labelledby="welcome-heading"
+            className="relative overflow-hidden rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-10"
+          >
+            {/* a thin gold line along the top of the card */}
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-gold via-gold/60 to-transparent" />
 
-      <form action={logoutAction} className="mt-6">
-        <LogoutButton />
-      </form>
-    </>
+            <span className="inline-flex items-center rounded-full bg-pill px-3 py-1 text-sm font-medium text-pill-text">
+              {ROLE_LABELS[user.role]}
+            </span>
+            <h1
+              id="welcome-heading"
+              className="mt-4 font-heading text-3xl font-semibold tracking-tight break-words sm:text-4xl"
+            >
+              Welcome, {user.fullName}
+            </h1>
+            <p className="mt-2 text-muted">You are signed in.</p>
+
+            <dl className="mt-8 border-t border-line pt-6">
+              <dt className="text-sm text-muted">Email</dt>
+              <dd className="mt-1 text-lg font-medium break-all">{user.email}</dd>
+            </dl>
+          </section>
+        </div>
+      </main>
+    </div>
   );
 }
 
 function DashboardPlaceholder() {
   return (
-    <div role="status" aria-label="Loading" className="animate-pulse">
-      <div className="h-4 w-24 rounded bg-foreground/10" />
-      <div className="mt-3 h-8 w-3/4 rounded bg-foreground/10" />
-      <div className="mt-6 h-28 rounded-2xl bg-foreground/10" />
-      <div className="mt-6 h-12 rounded-lg bg-foreground/10" />
+    <div role="status" aria-label="Loading" className="flex min-h-dvh flex-1 flex-col">
+      <TopBar />
+      <div className="flex-1 px-4 py-8 sm:px-6 sm:py-14">
+        <div className="mx-auto w-full max-w-3xl animate-pulse rounded-3xl border border-line bg-surface p-6 sm:p-10">
+          <div className="h-7 w-28 rounded-full bg-line" />
+          <div className="mt-5 h-9 w-3/4 rounded-lg bg-line" />
+          <div className="mt-3 h-5 w-40 rounded bg-line" />
+          <div className="mt-10 h-14 w-2/3 rounded-lg bg-line" />
+        </div>
+      </div>
     </div>
   );
 }
