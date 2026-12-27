@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { Role } from "@/generated/prisma/enums";
 import { LOGIN_PATH } from "./route-access";
@@ -12,10 +13,28 @@ import { getSessionUser, type SessionUser } from "./auth/session";
 // caching across requests), so a logout, a deactivation or a role change is
 // seen immediately.
 
+// The current time, read at REQUEST time.
+//
+// This project prefetches pages, and while a page is prerendered for a
+// prefetch, `cookies()` can already return a value. Reading the clock after it
+// would then be allowed to end up in the prerendered output, so Next.js
+// reports "unstable value new Date()". `await io()` tells Next.js that the code
+// after it must run for a real request, never in a prerender. The session check
+// has to run on every request anyway (so that logout and deactivation apply at
+// once); we use io(), not "use cache", because a session must never be cached.
+//
+// The core auth code does not import Next.js, so the time is read here and
+// passed in.
+async function requestTime(): Promise<Date> {
+  await io();
+  return new Date();
+}
+
 // The logged-in user, or null. Never redirects; for pages that work for
 // visitors too (such as the login page). Memoized for one render only.
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
-  return getSessionUser(await readSessionToken());
+  const token = await readSessionToken();
+  return getSessionUser(token, await requestTime());
 });
 
 // The server-side role check for pages and Server Actions.
@@ -31,7 +50,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
 // unless both are listed.
 export async function requireRole(...roles: Role[]): Promise<SessionUser> {
   try {
-    return await checkRole(await readSessionToken(), roles);
+    const token = await readSessionToken();
+    return await checkRole(token, roles, await requestTime());
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       redirect(LOGIN_PATH);

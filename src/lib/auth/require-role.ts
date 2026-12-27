@@ -27,10 +27,12 @@ export class ForbiddenError extends Error {
 //   so it never trusts a role stored in a cookie.
 // - It lists allowed roles explicitly. ADMIN is not allowed everywhere by
 //   default: a route for TEACHER only refuses an ADMIN, unless you list both.
+// - `now` has no default; the caller reads the clock at the right moment (see
+//   getSessionUser in session.ts for why).
 export async function requireRole(
   token: string | undefined,
   allowedRoles: readonly Role[],
-  now: Date = new Date(),
+  now: Date,
 ): Promise<SessionUser> {
   if (allowedRoles.length === 0) {
     throw new Error("requireRole needs at least one allowed role.");

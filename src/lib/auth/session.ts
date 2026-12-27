@@ -45,9 +45,14 @@ export async function createSession(userId: number, now: Date = new Date()) {
 // Finds who a cookie token belongs to, or returns null. It asks the database
 // every time, so a logout, a deactivation or a role change takes effect on the
 // very next request.
+//
+// `now` has no default on purpose. This runs while pages render, and Next.js
+// does not allow a page to read the clock (`new Date()`) at a moment it could
+// be captured in a prerender. The caller decides when "now" is read: the Next.js
+// layer (src/lib/dal.ts) reads it at request time, tests pass a fixed time.
 export async function getSessionUser(
   token: string | undefined,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<SessionUser | null> {
   if (!token || !TOKEN_FORMAT.test(token)) {
     return null;

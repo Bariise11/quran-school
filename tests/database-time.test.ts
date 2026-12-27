@@ -60,11 +60,11 @@ describe("times are stored as the true moment, whatever the server's time zone",
 
     const [row] = await prisma.$queryRaw<{ expired: boolean }[]>`SELECT expires_at < now() AS expired FROM sessions`;
     expect(row.expired).toBe(true);
-    expect(await getSessionUser(token)).toBeNull(); // the app agrees: expired
+    expect(await getSessionUser(token, new Date())).toBeNull(); // the app agrees: expired
 
     // And one minute from now using the database clock: valid.
     const second = await createSession(user.id);
     await prisma.$executeRaw`UPDATE sessions SET expires_at = now() + interval '1 minute' WHERE token_hash <> ''`;
-    expect(await getSessionUser(second.token)).not.toBeNull();
+    expect(await getSessionUser(second.token, new Date())).not.toBeNull();
   });
 });
