@@ -88,6 +88,7 @@ model User {
   email        String   @unique
   passwordHash String   @map("password_hash")
   role         Role
+  isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   taughtClasses   Class[]
@@ -95,8 +96,41 @@ model User {
   decidedPlans    Plan[]
   decidedMessages Message[]
   agentLogs       AgentLog[]
+  sessions        Session[]
 
   @@map("users")
+}
+
+// ---------- Login sessions and failed-login counter ----------
+
+// One row per logged-in browser. The browser holds a random token in a cookie;
+// we store only a hash of it, so a database leak does not leak live sessions.
+model Session {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// One row per failed login attempt, used to limit repeated guessing.
+// The email is stored lower-case and trimmed. It is not linked to users,
+// because attempts with an unknown email must be counted too.
+model FailedLogin {
+  id        Int      @id @default(autoincrement())
+  email     String
+  ipAddress String?  @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("failed_logins")
 }
 
 model Class {

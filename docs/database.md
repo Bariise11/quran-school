@@ -32,7 +32,7 @@ Two groups of tables:
 ## Models, in simple words
 
 ### users
-Everyone who can log in: admins, teachers and parents. `role` says which. `email` is unique, so two people cannot share one. We store `password_hash` (a scrambled version of the password), never the password itself.
+Everyone who can log in: admins, teachers and parents. `role` says which. `email` is unique, so two people cannot share one. We store `password_hash` (a scrambled version of the password), never the password itself. `is_active` is `true` by default; set it to `false` when someone should lose access (for example a teacher who leaves). An inactive user cannot log in and their sessions are removed. We do this instead of deleting the user, because users who decided plans or ran the agent cannot be deleted.
 
 ### classes
 A class (group of students) with one teacher. `teacher_id` points to a row in `users`. One teacher can have many classes; each class has exactly one teacher.
@@ -58,6 +58,12 @@ A message the **AI drafted** for a student's parent. Same approval flow as plans
 ### agent_logs
 The audit trail. Every time the agent runs we write a row: who triggered it (`triggered_by`), which student (optional), what action (`GENERATE_PLAN` or `DRAFT_MESSAGE`), a short summary of the input and output, which AI `model` was used, whether it worked (`SUCCESS` / `FAILED`) and the `error_message` if it failed. `plan_id` links to the plan it created and `message_id` links to the message it drafted. Both are optional: a failed run has neither, and a plan run has no message.
 
+### sessions
+One row per logged-in browser. When someone logs in, the server makes a random token and puts it in a cookie. We store only a **hash** of that token (`token_hash`, unique), so a leaked database does not give anyone a working session. `expires_at` is when the session stops working (8 hours after login). Logging out deletes the row, so a logout really ends the session. If a user is deleted, their sessions go with them.
+
+### failed_logins
+One row for each **failed** login attempt: the `email` that was tried (stored trimmed and in lower case), the `ip_address` it came from (optional, because a request may not carry one) and `created_at`. We count recent rows to block repeated guessing: 5 failures per email and 30 per IP address in 15 minutes. It is **not linked to `users`** on purpose, because attempts with an email that does not exist must be counted too. Old rows are cleaned up.
+
 ## Relationships
 
 | From | To | Meaning |
@@ -76,12 +82,13 @@ The audit trail. Every time the agent runs we write a row: who triggered it (`tr
 | `agent_logs.student_id` | `students.id` | which student (optional) |
 | `agent_logs.plan_id` | `plans.id` | which plan it produced (optional) |
 | `agent_logs.message_id` | `messages.id` | which message it drafted (optional) |
+| `sessions.user_id` | `users.id` | whose login session this is |
 
 In the schema, each relation has two sides. The side with the `...Id` column is the one that stores the link (`@relation(fields: [...], references: [...])`). The other side is a list (for example `User.taughtClasses Class[]`) so we can ask "which classes does this teacher teach?". Lists do not create columns.
 
 ## What happens when something is deleted (`onDelete`)
 
-- **Cascade** (delete the children too): lessons, mistakes, attendance, plans and messages of a deleted student. Needed if a family asks us to remove their child's data.
+- **Cascade** (delete the children too): lessons, mistakes, attendance, plans and messages of a deleted student. Needed if a family asks us to remove their child's data. Also the sessions of a deleted user.
 - **Restrict** (refuse the delete): a user who teaches a class, is a parent of a student, decided a plan or message, or triggered the agent. We must not lose who approved something or who ran the agent. A class or user with students cannot be deleted by accident.
 - **SetNull** (keep the row, clear the link): `agent_logs.student_id`, `agent_logs.plan_id` and `agent_logs.message_id`. The log survives even if the student, plan or message is removed.
 
@@ -138,14 +145,14 @@ Enum columns (role, status, lesson type, ...) are real PostgreSQL enum types in 
 
 - **Names:** tables and columns are `snake_case` in PostgreSQL (as in the design); in code they are `camelCase` (`fullName`) through `@map` / `@@map`. Enum types are also mapped to snake_case (`user_role`, `approval_status`, ...).
 - **IDs:** whole numbers that count up (`1, 2, 3...`). Simple to read while learning. They are guessable, so every page and API route must check the logged-in user is allowed to see that record. These IDs are also what we send to the AI instead of names.
-- **Required vs optional:** every column is required except `decided_by`, `decided_at`, `agent_logs.student_id`, `agent_logs.plan_id`, `agent_logs.message_id` and `agent_logs.error_message`.
+- **Required vs optional:** every column is required except `decided_by`, `decided_at`, `agent_logs.student_id`, `agent_logs.plan_id`, `agent_logs.message_id`, `agent_logs.error_message` and `failed_logins.ip_address`.
 - **Dates:** birth date, joined date, lesson date and attendance date are date-only columns (`@db.Date`, no time). `created_at` and `decided_at` are timestamps with time zone (`@db.Timestamptz(3)`), so they stay correct when the server and the users are in different time zones.
 - **Indexes:** PostgreSQL does not index foreign keys by itself, so the schema has `@@index` on the link columns we search by (for example all plans of a student, or all `PENDING` plans for the teacher's review queue). The attendance unique rule also acts as its index.
 
 ## Not enforced by the database (the app must check)
 
 - `classes.teacher_id` must be a user with role `TEACHER`; `students.parent_id` must have role `PARENT`; `decided_by` must be a `TEACHER` or `ADMIN`.
-- Store emails in lower case so `A@x.com` and `a@x.com` are not two accounts.
+- Store emails trimmed and in lower case (when creating a user **and** when logging in, and in `failed_logins`), so `A@x.com` and ` a@x.com ` are not two accounts. The database unique rule on `users.email` is case-sensitive, so this must be done in code.
 - A Quran reference (surah and ayah) must also be validated against a verified source, such as the real number of ayahs in each surah. The database only checks the broad range.
 - `input_summary` and `output_summary` must never contain names, phone numbers or other identifying details. Use IDs.
 - A rejected or approved plan must not be edited again; create a new plan instead.
