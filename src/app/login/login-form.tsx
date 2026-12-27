@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
 import { Spinner } from "../spinner";
 import { loginAction } from "./actions";
 import { initialLoginState } from "./login-state";
@@ -50,6 +50,76 @@ function FieldError({ id, messages }: { id: string; messages: string[] }) {
   );
 }
 
+// This form is meant to start empty every time, even when the browser or a
+// password manager has a saved password for the site (a deliberate choice: on
+// a shared computer a saved login should not appear on this page).
+//
+// Layer 1, the attributes on the two inputs (see below): the password field
+// says autocomplete="new-password", which Chrome treats as "do not fill a saved
+// password here"; the email field says "off"; and the data-* attributes are the
+// documented opt-outs of the LastPass, 1Password and Bitwarden extensions.
+const NO_AUTOFILL = {
+  "data-lpignore": "true",
+  "data-1p-ignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;
+
+// Layer 2, for any browser that fills anyway. globals.css gives a filled input
+// a tiny invisible animation with this name, so we get an event the moment the
+// browser fills a field.
+const AUTOFILL_ANIMATION = "autofill-detected";
+
+function isAutofilled(input: HTMLInputElement): boolean {
+  for (const selector of [":autofill", ":-webkit-autofill"]) {
+    try {
+      if (input.matches(selector)) return true;
+    } catch {
+      // this browser does not know that selector
+    }
+  }
+  return false;
+}
+
+// Empties any field the browser filled by itself, and any value a browser
+// extension put in with a script (its "input" event is not "trusted"). A value
+// the person typed, or the email the app keeps after a wrong password, is not
+// autofilled and is never touched.
+function useDiscardBrowserAutofill(formRef: RefObject<HTMLFormElement | null>) {
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+
+    function discard() {
+      for (const input of form!.querySelectorAll("input")) {
+        if (isAutofilled(input)) input.value = "";
+      }
+    }
+    function onAnimationStart(event: AnimationEvent) {
+      if (event.animationName === AUTOFILL_ANIMATION) discard();
+    }
+    function onInput(event: Event) {
+      if (!event.isTrusted && event.target instanceof HTMLInputElement) {
+        event.target.value = "";
+      }
+    }
+
+    form.addEventListener("animationstart", onAnimationStart);
+    form.addEventListener("input", onInput, true);
+    // Some browsers fill a moment after the page loads, so also check for a few seconds.
+    discard();
+    const timer = window.setInterval(discard, 250);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 5000);
+
+    return () => {
+      form.removeEventListener("animationstart", onAnimationStart);
+      form.removeEventListener("input", onInput, true);
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [formRef]);
+}
+
 // Browsers keep whole pages in a "back/forward cache" and bring them back exactly
 // as they were, typed email included. When that happens the browser fires
 // "pageshow" with persisted = true, and we start from a fresh, empty form (a new
@@ -73,12 +143,14 @@ export function LoginForm() {
 function LoginFields() {
   const [state, formAction, pending] = useActionState(loginAction, initialLoginState);
   const [showPassword, setShowPassword] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useDiscardBrowserAutofill(formRef);
   const emailErrors = state.fieldErrors?.email;
   const passwordErrors = state.fieldErrors?.password;
 
   return (
     // noValidate: the server checks the input and every message comes from one place.
-    <form action={formAction} noValidate aria-busy={pending} className="flex flex-col gap-5">
+    <form ref={formRef} action={formAction} noValidate aria-busy={pending} className="flex flex-col gap-5">
       {state.message ? (
         <p
           role="alert"
@@ -98,10 +170,10 @@ function LoginFields() {
           name="email"
           type="email"
           inputMode="email"
-          // "off" tells the browser not to refill this field when someone comes back
-          // to the page with Back/Forward, and not to suggest earlier entries. The
-          // email is only kept by the app itself, after a wrong password (see state.email).
+          // "off": do not refill this field on Back/Forward or suggest earlier entries.
+          // The email is only kept by the app itself, after a wrong password (state.email).
           autoComplete="off"
+          {...NO_AUTOFILL}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -122,7 +194,9 @@ function LoginFields() {
             id="password"
             name="password"
             type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
+            // "new-password": Chrome-based browsers do not fill a saved password here.
+            autoComplete="new-password"
+            {...NO_AUTOFILL}
             aria-invalid={passwordErrors ? true : undefined}
             aria-describedby={passwordErrors ? "password-error" : undefined}
             className={`${fieldBase} pr-12 ${passwordErrors ? fieldBad : fieldOk}`}

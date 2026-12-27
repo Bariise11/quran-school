@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useActionState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,10 +44,23 @@ describe("the login form when the page is first shown", () => {
     expect(attr(inputTag(render(initialLoginState), "email"), "autoComplete")).toBe("off");
   });
 
-  it("still lets a password manager recognise the password field", () => {
-    const tag = inputTag(render(initialLoginState), "password");
-    expect(attr(tag, "autoComplete")).toBe("current-password");
-    expect(attr(tag, "type")).toBe("password");
+  it("tells browsers not to fill a saved password here (autocomplete new-password)", () => {
+    expect(attr(inputTag(render(initialLoginState), "password"), "autoComplete")).toBe("new-password");
+  });
+
+  it("keeps the password field masked", () => {
+    expect(attr(inputTag(render(initialLoginState), "password"), "type")).toBe("password");
+  });
+
+  it("carries the opt-out attributes of the common password-manager extensions on both fields", () => {
+    const html = render(initialLoginState);
+    for (const id of ["email", "password"]) {
+      const tag = inputTag(html, id);
+      expect(attr(tag, "data-lpignore"), id + " data-lpignore").toBe("true");
+      expect(attr(tag, "data-1p-ignore"), id + " data-1p-ignore").toBe("true");
+      expect(attr(tag, "data-bwignore"), id + " data-bwignore").toBe("true");
+      expect(attr(tag, "data-form-type"), id + " data-form-type").toBe("other");
+    }
   });
 });
 
@@ -83,6 +97,24 @@ describe("the login form after invalid input", () => {
     expect(html).toContain("Enter a valid email address.");
     expect(html).toContain("Enter your password.");
     expect(attr(inputTag(html, "password"), "value")).toBeUndefined();
+  });
+});
+
+describe("the second layer: detecting a browser autofill", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  const source = readFileSync("src/app/login/login-form.tsx", "utf8");
+
+  it("globals.css defines the animation that fires when a browser fills an input", () => {
+    expect(css).toMatch(/@keyframes autofill-detected/);
+  });
+
+  it("applies it to autofilled inputs, one rule per selector (a browser drops a rule with a selector it does not know)", () => {
+    expect(css).toMatch(/input:-webkit-autofill\s*{[^}]*animation-name:\s*autofill-detected/);
+    expect(css).toMatch(/input:autofill\s*{[^}]*animation-name:\s*autofill-detected/);
+  });
+
+  it("the form listens for that same animation name", () => {
+    expect(source).toContain('const AUTOFILL_ANIMATION = "autofill-detected"');
   });
 });
 

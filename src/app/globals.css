@@ -101,3 +101,26 @@ body {
   background: var(--gold);
   color: #1a1405;
 }
+
+/*
+  Lets the login form notice when a browser autofills a field (see
+  useDiscardBrowserAutofill in src/app/login/login-form.tsx). The animation
+  changes nothing visible; it only fires an "animationstart" event. Two rules,
+  because a browser drops a rule that has a selector it does not know.
+*/
+@keyframes autofill-detected {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+input:-webkit-autofill {
+  animation-name: autofill-detected;
+  animation-duration: 1ms;
+}
+input:autofill {
+  animation-name: autofill-detected;
+  animation-duration: 1ms;
+}
