@@ -50,13 +50,16 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Login page and dashboard, green/cream/gold design, light and dark mode, phone layout | BUILT |
 | Login form never filled by a browser or password manager; typed email kept after a wrong password | BUILT |
 | Database v1: 11 tables with check rules (users, sessions, classes, students, lessons, mistakes, attendance, plans, messages, agent_logs, failed_logins) | BUILT |
+| Public sign-up (Parent or Teacher only, enforced on the server), pending until approved; same answer for a registered email; limits per email, per IP and in total; hidden trap field | BUILT |
+| Admin users page: approval queue, add, edit, suspend, remove, reject, reactivate; confirmation page with a reason; sessions end at once; no self-lockout; every action in the audit trail | BUILT |
+| Login says clearly when an account is pending, suspended or removed, but only after the right password | BUILT |
 | Migration (a): `users.status` (only ACTIVE can sign in), parent and teacher link tables, settings, append-only audit table, empty Quran reference tables | BUILT |
 | Verified Quran reference imported: 114 surahs, 6,236 ayahs, page (1-604) and juz (1-30) per ayah, cross-checked ayah by ayah against a second source with 0 differences; the importer stops and shows differences instead of choosing; Tanzil credit shown on the login page and dashboard | BUILT |
-| Automated tests (357) against a separate test database | BUILT |
+| Automated tests (508) against a separate test database | BUILT |
 
 ## Remaining features
 
-### R1. Sign-up with admin approval — TODO
+### R1. Sign-up with admin approval — BUILT (Day 2)
 - A public sign-up page for **parents and teachers**. Nobody can sign up as an admin.
 - A new account is **pending**: it cannot sign in until an admin approves it.
 - The admin sees a queue of pending accounts and approves or rejects each one (rejection has a reason).
@@ -65,7 +68,13 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 - Signing in with a pending, suspended or removed account gives a clear message, shown only after
   the password has been checked, so the form still does not reveal which emails exist.
 
-### R2. Admin: manage people, classes and links — TODO
+### R2. Admin: manage people, classes and links — PARTLY BUILT
+**Done (Day 2):** add, edit, suspend, remove and reactivate users, with confirmation, reasons, sessions ended at once,
+audit entries, and the rule that an admin can not lock themselves out (so there is always an active admin).
+**Still to do (Day 3):** classes, students, parent-child links, teacher assignment.
+**Known limits of what is built:** a user's role can not be changed after creation (make a new account); the admin sets
+the first password of an account they create and tells the person themselves (nothing is emailed); there is no
+change-password or forgot-password page yet.
 - Add, edit, **suspend** and **remove** students, teachers and parents. Suspend and remove end all
   of the person's sessions at once. Remove means deactivate; history is kept.
 - Create, edit and deactivate classes.

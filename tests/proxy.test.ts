@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { proxy } from "@/proxy";
-import { LOGIN_PATH, decideProxy } from "@/lib/route-access";
+import { LOGIN_PATH, SIGNUP_PATH, decideProxy } from "@/lib/route-access";
 
 const request = (path: string, cookie?: string) =>
   new NextRequest(`http://localhost:3000${path}`, cookie ? { headers: { cookie } } : undefined);
@@ -11,6 +11,20 @@ describe("decideProxy", () => {
     expect(LOGIN_PATH).toBe("/login");
     expect(decideProxy("/login", false)).toBe("continue");
     expect(decideProxy("/login", true)).toBe("continue");
+  });
+
+  it("lets anyone open the sign-up page, and only that exact path", () => {
+    expect(SIGNUP_PATH).toBe("/signup");
+    expect(decideProxy("/signup", false)).toBe("continue");
+    for (const path of ["/signup/extra", "/signupx", "/Signup", "/admin/signup"]) {
+      expect(decideProxy(path, false), path).toBe("redirect-to-login");
+    }
+  });
+
+  it("keeps every administrator page behind the login", () => {
+    for (const path of ["/admin", "/admin/users", "/admin/users/new", "/admin/users/1", "/admin/users/1/suspend"]) {
+      expect(decideProxy(path, false), path).toBe("redirect-to-login");
+    }
   });
 
   it("sends a visitor without a session cookie to the login page, from any other page", () => {

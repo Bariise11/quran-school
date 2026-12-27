@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/dal";
@@ -26,7 +27,13 @@ export default function LoginPage() {
             </Suspense>
           </div>
 
-          <DataCredit className="mt-10 text-center" />
+          <p className="mt-8 text-center text-sm text-muted">
+            New parent or teacher?{" "}
+            <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
+              Request an account
+            </Link>
+          </p>
+          <DataCredit className="mt-6 text-center" />
         </div>
       </section>
     </main>

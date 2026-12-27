@@ -1,20 +1,15 @@
 import type { Metadata } from "next";
-import { Suspense, type ReactNode } from "react";
-import type { Role } from "@/generated/prisma/enums";
+import Link from "next/link";
+import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
+import { countUsersByStatus } from "@/lib/users/admin-users";
 import { DataCredit } from "../_components/data-credit";
-import { GeometricPattern } from "../_components/geometric-pattern";
-import { Logo } from "../_components/logo";
+import { ROLE_LABELS } from "../_components/status-badge";
+import { TopBar } from "../_components/top-bar";
 import { logoutAction } from "./actions";
 import { LogoutButton } from "./logout-button";
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: "Administrator",
-  TEACHER: "Teacher",
-  PARENT: "Parent",
-};
 
 export default function DashboardPage() {
   return (
@@ -25,27 +20,11 @@ export default function DashboardPage() {
   );
 }
 
-function TopBar({ children }: { children?: ReactNode }) {
-  return (
-    <header className="relative overflow-hidden bg-brand text-brand-foreground">
-      <GeometricPattern id="bar-lattice" className="text-gold opacity-20" />
-      {/* same side padding and width limit as the page below, so the edges line up */}
-      <div className="relative px-4 sm:px-6">
-        <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <Logo className="size-9 shrink-0 text-brand-foreground" />
-            <span className="font-heading text-xl font-semibold tracking-tight">Quran School</span>
-          </div>
-          {children}
-        </div>
-      </div>
-    </header>
-  );
-}
-
 async function Dashboard() {
   // Sends visitors who are not logged in to /login.
   const user = await requireUser();
+  // Real numbers from the database, only for an administrator.
+  const counts = user.role === "ADMIN" ? await countUsersByStatus() : null;
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
@@ -80,6 +59,26 @@ async function Dashboard() {
               <dd className="mt-1 text-lg font-medium break-all">{user.email}</dd>
             </dl>
           </section>
+
+          {counts ? (
+            <section aria-labelledby="users-heading" className="mt-6 rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+              <h2 id="users-heading" className="font-heading text-xl font-semibold">
+                Users
+              </h2>
+              <p className="mt-2 text-muted">
+                {counts.PENDING === 0
+                  ? "No sign-up requests are waiting."
+                  : `${counts.PENDING} sign-up ${counts.PENDING === 1 ? "request is" : "requests are"} waiting for approval.`}{" "}
+                {counts.ACTIVE} active {counts.ACTIVE === 1 ? "account" : "accounts"}.
+              </p>
+              <Link
+                href="/admin/users"
+                className="mt-5 inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Manage users
+              </Link>
+            </section>
+          ) : null}
         </div>
       </main>
 

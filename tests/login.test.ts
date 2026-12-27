@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { INVALID_CREDENTIALS_MESSAGE, login } from "@/lib/auth/login";
+import { ACCOUNT_NOT_ACTIVE_MESSAGES, INVALID_CREDENTIALS_MESSAGE, login } from "@/lib/auth/login";
 import { hashPassword } from "@/lib/auth/password";
 import { EMAIL_LIMIT, IP_LIMIT } from "@/lib/auth/rate-limit";
 import { SESSION_DURATION_MS, getSessionUser } from "@/lib/auth/session";
@@ -88,65 +88,88 @@ describe("a successful login", () => {
   });
 });
 
-describe("unknown email, wrong password and deactivated user all give the same answer", () => {
-  it("returns exactly the same result for all three", async () => {
+describe("unknown email and wrong password give exactly the same answer", () => {
+  it("returns exactly the same result for an unknown email and a wrong password, for any account state", async () => {
     await createTestUser({ email: "real@school.com", passwordHash });
     await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
+    await createTestUser({ email: "new@school.com", passwordHash, status: "PENDING" });
 
     const unknownEmail = await login({ email: "nobody@school.com", password: PASSWORD }, T0);
     const wrongPassword = await login({ email: "real@school.com", password: WRONG }, T0);
-    const deactivatedWrongPassword = await login({ email: "gone@school.com", password: WRONG }, T0);
-    const deactivatedRightPassword = await login({ email: "gone@school.com", password: PASSWORD }, T0);
+    // A wrong password gives the same answer even when the account is not active:
+    // the account's state is only revealed to someone who knows the password.
+    const removedWrongPassword = await login({ email: "gone@school.com", password: WRONG }, T0);
+    const pendingWrongPassword = await login({ email: "new@school.com", password: WRONG }, T0);
 
-    expect(unknownEmail).toEqual(INVALID_CREDENTIALS);
-    expect(wrongPassword).toEqual(INVALID_CREDENTIALS);
-    expect(deactivatedWrongPassword).toEqual(INVALID_CREDENTIALS);
-    expect(deactivatedRightPassword).toEqual(INVALID_CREDENTIALS);
+    for (const result of [unknownEmail, wrongPassword, removedWrongPassword, pendingWrongPassword]) {
+      expect(result).toEqual(INVALID_CREDENTIALS);
+    }
     expect(INVALID_CREDENTIALS_MESSAGE).toBe("Invalid email or password.");
   });
 
   it("creates no session for any of them", async () => {
     await createTestUser({ email: "real@school.com", passwordHash });
-    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
-
     await login({ email: "nobody@school.com", password: PASSWORD }, T0);
     await login({ email: "real@school.com", password: WRONG }, T0);
-    await login({ email: "gone@school.com", password: PASSWORD }, T0); // right password, but inactive
-
     expect(await sessionCount()).toBe(0);
   });
 
-  it.each(["PENDING", "SUSPENDED", "REMOVED"] as const)(
-    "refuses a %s account with the right password, with the same answer and no session",
-    async (status) => {
-      await createTestUser({ email: "blocked@school.com", role: "PARENT", passwordHash, status });
-
-      const result = await login({ email: "blocked@school.com", password: PASSWORD }, T0);
-
-      expect(result).toEqual(INVALID_CREDENTIALS);
-      expect(await sessionCount()).toBe(0);
-    },
-  );
-
   it("counts each of them as a failed login (normalized email, with the IP)", async () => {
-    await createTestUser({ email: "gone@school.com", passwordHash, status: "REMOVED" });
+    await createTestUser({ email: "real@school.com", passwordHash });
 
     await login({ email: "  Nobody@School.com", password: PASSWORD, ip: "203.0.113.7" }, T0);
-    await login({ email: "gone@school.com", password: PASSWORD, ip: "203.0.113.7" }, T0);
+    await login({ email: "real@school.com", password: WRONG, ip: "203.0.113.7" }, T0);
 
     const rows = await prisma.failedLogin.findMany({ orderBy: { id: "asc" } });
-    expect(rows.map((r) => r.email)).toEqual(["nobody@school.com", "gone@school.com"]);
+    expect(rows.map((r) => r.email)).toEqual(["nobody@school.com", "real@school.com"]);
     expect(rows.every((r) => r.ipAddress === "203.0.113.7")).toBe(true);
   });
+});
 
-  it("keeps an inactive user out even after their sessions would have been fine", async () => {
+describe("an account that is not active, with the right password", () => {
+  it.each([
+    ["PENDING", ACCOUNT_NOT_ACTIVE_MESSAGES.PENDING],
+    ["SUSPENDED", ACCOUNT_NOT_ACTIVE_MESSAGES.SUSPENDED],
+    ["REMOVED", ACCOUNT_NOT_ACTIVE_MESSAGES.REMOVED],
+  ] as const)("a %s account is told clearly why, and gets no session", async (status, message) => {
+    await createTestUser({ email: "blocked@school.com", role: "PARENT", passwordHash, status });
+
+    const result = await login({ email: "blocked@school.com", password: PASSWORD }, T0);
+
+    expect(result).toEqual({ ok: false, reason: "account_not_active", message });
+    expect(await sessionCount()).toBe(0);
+  });
+
+  it("the messages never say what the admin wrote as the reason", async () => {
+    const user = await createTestUser({ email: "blocked@school.com", passwordHash, status: "SUSPENDED" });
+    await prisma.user.update({ where: { id: user.id }, data: { statusReason: "SECRET-NOTE-FROM-ADMIN" } });
+
+    const result = await login({ email: "blocked@school.com", password: PASSWORD }, T0);
+
+    expect(JSON.stringify(result)).not.toContain("SECRET-NOTE-FROM-ADMIN");
+  });
+
+  it("is not a failed login: it does not count towards the limit", async () => {
+    await createTestUser({ email: "new@school.com", passwordHash, status: "PENDING" });
+    for (let i = 0; i < EMAIL_LIMIT + 2; i++) {
+      await login({ email: "new@school.com", password: PASSWORD }, at(i * 1000));
+    }
+    expect(await failureCount()).toBe(0);
+  });
+
+  it("with a WRONG password the account state is not revealed", async () => {
+    await createTestUser({ email: "new@school.com", passwordHash, status: "PENDING" });
+    expect(await login({ email: "new@school.com", password: WRONG }, T0)).toEqual(INVALID_CREDENTIALS);
+  });
+
+  it("keeps a suspended user out, and the session they had before stops working", async () => {
     const user = await createTestUser({ email: "ali@school.com", passwordHash });
     const ok = await login({ email: "ali@school.com", password: PASSWORD }, T0);
     expect(ok.ok).toBe(true);
 
     await prisma.user.update({ where: { id: user.id }, data: { status: "SUSPENDED", statusReason: "test", statusChangedAt: new Date() } });
     const again = await login({ email: "ali@school.com", password: PASSWORD }, at(MIN));
-    expect(again).toEqual(INVALID_CREDENTIALS);
+    expect(again).toMatchObject({ ok: false, reason: "account_not_active" });
     expect(ok.ok && (await getSessionUser(ok.token, at(MIN)))).toBeNull();
   });
 });

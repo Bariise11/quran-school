@@ -44,6 +44,8 @@ const PAIRS: [string, string, string, number][] = [
   ["error text on the error box", "danger", "danger-bg", TEXT],
   ["error text on the page", "danger", "background", TEXT],
   ["error text on a card", "danger", "surface", TEXT],
+  ["text on the red button (it uses the page colour)", "background", "danger", TEXT],
+  ["red outline of the Remove and Reject buttons against a card", "danger", "surface", CONTROL],
   ["input border against the card", "field", "surface", CONTROL],
   ["input border against the page", "field", "background", CONTROL],
   ["focus ring against the page", "ring", "background", CONTROL],

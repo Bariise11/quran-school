@@ -22,6 +22,11 @@
 >   (`npm run quran:fetch-second`, api.quran.com, numbers only) agrees on every ayah; otherwise it prints all
 >   differences and saves nothing. Both sources, their licence and SHA-256 checksums are in `reference_sources`.
 >   It never overwrites existing data.
+> - **Sign-up and admin rules (Day 2):** `signup_attempts` limits public sign-ups (3 per email and 10 per IP per hour,
+>   60 in total). Every admin change to a user runs in one transaction that first takes a database lock, checks the actor
+>   is an active admin, applies the change, ends the person's sessions when they are locked out, and writes its
+>   `audit_logs` row. Nobody can suspend or remove themselves, and only an active admin can act, so there is always
+>   at least one active admin (tested, including two admins acting at the same moment).
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

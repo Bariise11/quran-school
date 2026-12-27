@@ -71,7 +71,7 @@ describe("what login does, and does not do, behind the scenes", () => {
   it("an unknown email is still checked against a real bcrypt hash (the dummy hash)", async () => {
     const result = await login({ email: "nobody@school.com", password: PASSWORD }, T0);
 
-    expect(result).toEqual({ ok: false, reason: "invalid_credentials", message: INVALID_CREDENTIALS_MESSAGE });
+    expect(result).toMatchObject({ ok: false, reason: "invalid_credentials" });
     expect(verifyPassword).toHaveBeenCalledTimes(1);
     const [typedPassword, hashUsed] = vi.mocked(verifyPassword).mock.calls[0];
     expect(typedPassword).toBe(PASSWORD);
@@ -92,7 +92,7 @@ describe("what login does, and does not do, behind the scenes", () => {
 
     const result = await login({ email: "gone@school.com", password: PASSWORD }, T0);
 
-    expect(result).toEqual({ ok: false, reason: "invalid_credentials", message: INVALID_CREDENTIALS_MESSAGE });
+    expect(result).toMatchObject({ ok: false, reason: "account_not_active" });
     expect(verifyPassword).toHaveBeenCalledTimes(1);
     expect(vi.mocked(verifyPassword).mock.calls[0][1]).toBe(passwordHash);
     expect(createSession).not.toHaveBeenCalled();

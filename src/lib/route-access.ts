@@ -1,7 +1,8 @@
 export const LOGIN_PATH = "/login";
+export const SIGNUP_PATH = "/signup";
 
 // Pages anyone may open without a session cookie.
-const PUBLIC_PATHS = [LOGIN_PATH];
+const PUBLIC_PATHS = [LOGIN_PATH, SIGNUP_PATH];
 
 export type ProxyDecision = "continue" | "redirect-to-login";
 

@@ -12,8 +12,16 @@ import { loginSchema } from "./schemas";
 import { createSession, deleteExpiredSessions, type SessionUser } from "./session";
 
 // One message for every kind of credential failure, so nobody can tell an
-// unknown email from a wrong password from a deactivated account.
+// unknown email from a wrong password.
 export const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password.";
+
+// Shown only AFTER the right password was typed, so only the account's owner
+// can see it (it does not let a stranger find out who has an account).
+export const ACCOUNT_NOT_ACTIVE_MESSAGES = {
+  PENDING: "Your account is waiting for approval by an administrator.",
+  SUSPENDED: "Your account is suspended. Please contact the school.",
+  REMOVED: "This account is not active. Please contact the school.",
+} as const;
 
 export type LoginInput = {
   email: unknown;
@@ -30,7 +38,8 @@ export type LoginResult =
       reason: "invalid_input";
       fieldErrors: { email?: string[]; password?: string[] };
     }
-  | { ok: false; reason: "invalid_credentials"; message: string };
+  | { ok: false; reason: "invalid_credentials"; message: string }
+  | { ok: false; reason: "account_not_active"; message: string };
 
 // A real bcrypt hash of a random password nobody knows. For an unknown email
 // we still compare the typed password against it, so that case costs the same
@@ -110,11 +119,17 @@ async function attempt(input: LoginInput, ip: string | null, now: Date): Promise
   const hashToCheck = user ? user.passwordHash : await dummyHash;
   const passwordMatches = await verifyPassword(password, hashToCheck);
 
-  // 4. Every failure looks the same, including a pending, suspended or removed
-  //    user with the right password. Only an ACTIVE user gets a session.
-  if (!user || user.status !== "ACTIVE" || !passwordMatches) {
+  // 4. Unknown email and wrong password look exactly the same.
+  if (!user || !passwordMatches) {
     await recordFailedLogin({ email, ip }, now);
     return { ok: false, reason: "invalid_credentials", message: INVALID_CREDENTIALS_MESSAGE };
+  }
+
+  // 4b. Right password, but the account may not sign in (not approved yet,
+  //     suspended or removed). Say so clearly; no session is created. This is
+  //     not a failed login, so it does not count towards the limit.
+  if (user.status !== "ACTIVE") {
+    return { ok: false, reason: "account_not_active", message: ACCOUNT_NOT_ACTIVE_MESSAGES[user.status] };
   }
 
   // 5. Success: start a session. Resetting the failure counter is
