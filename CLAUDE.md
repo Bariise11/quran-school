@@ -12,6 +12,8 @@ Project requirements: `docs/requirements.md`.
 - Explain the code you write: what it does and why, in plain language, so the user can learn from it.
 - Do not write app code until the user says to start. Planning and docs come first.
 - The deadline is under 2 weeks. Prefer the simplest approach that meets the requirements; do not add features or abstractions that are not asked for.
+- At the end of every step, compare the work with `docs/requirements.md` and report three things: what is done, what is missing, and what was not tested.
+- Never say something works unless it was tested. If it was not tested, say so plainly.
 
 ## Product rules
 
