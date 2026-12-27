@@ -11,7 +11,7 @@ const TOO_LONG_MESSAGE = `Password is too long. The limit is ${MAX_PASSWORD_BYTE
 
 // Trim and lower-case first, then check the shape. The same normalizeEmail()
 // is used everywhere, so the saved email and the login email always match.
-const email = z
+export const emailSchema = z
   .string()
   .min(1, "Enter your email address.")
   .max(320, "Email address is too long.")
@@ -22,7 +22,7 @@ const email = z
 // check the minimum length here, so older passwords keep working if the rule
 // changes, but we do refuse anything over 72 bytes (see verifyPassword).
 export const loginSchema = z.object({
-  email,
+  email: emailSchema,
   password: z
     .string()
     .min(1, "Enter your password.")
