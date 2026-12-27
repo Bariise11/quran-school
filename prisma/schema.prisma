@@ -1,0 +1,253 @@
+// Prisma 7 schema. The database connection string is NOT here: it goes in
+// prisma.config.ts (added in a later step).
+//
+// Check rules (surah range, ayah range, approval consistency) are NOT here
+// either: Prisma 7 has no @@check. They are plain SQL that goes into the first
+// migration. See docs/database.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums (PostgreSQL enum types) ----------
+
+enum Role {
+  ADMIN
+  TEACHER
+  PARENT
+
+  @@map("user_role")
+}
+
+enum LessonType {
+  NEW
+  REVISION
+
+  @@map("lesson_type")
+}
+
+enum LessonStatus {
+  PASSED
+  INCOMPLETE
+  WEAK
+
+  @@map("lesson_status")
+}
+
+enum MistakeType {
+  FORGOTTEN
+  TAJWEED
+  PRONUNCIATION
+  SKIPPED
+
+  @@map("mistake_type")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+
+  @@map("attendance_status")
+}
+
+// Shared by plans and messages: the teacher approval state.
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("approval_status")
+}
+
+enum AgentAction {
+  GENERATE_PLAN
+  DRAFT_MESSAGE
+
+  @@map("agent_action")
+}
+
+enum AgentLogStatus {
+  SUCCESS
+  FAILED
+
+  @@map("agent_log_status")
+}
+
+// ---------- People and classes ----------
+
+model User {
+  id           Int      @id @default(autoincrement())
+  fullName     String   @map("full_name")
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  taughtClasses   Class[]
+  children        Student[]
+  decidedPlans    Plan[]
+  decidedMessages Message[]
+  agentLogs       AgentLog[]
+
+  @@map("users")
+}
+
+model Class {
+  id        Int      @id @default(autoincrement())
+  name      String
+  teacherId Int      @map("teacher_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  teacher  User      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  students Student[]
+
+  @@index([teacherId])
+  @@map("classes")
+}
+
+model Student {
+  id          Int      @id @default(autoincrement())
+  fullName    String   @map("full_name")
+  dateOfBirth DateTime @map("date_of_birth") @db.Date
+  classId     Int      @map("class_id")
+  parentId    Int      @map("parent_id")
+  joinedOn    DateTime @map("joined_on") @db.Date
+  isActive    Boolean  @default(true) @map("is_active")
+
+  class  Class @relation(fields: [classId], references: [id], onDelete: Restrict)
+  parent User  @relation(fields: [parentId], references: [id], onDelete: Restrict)
+
+  lessons    Lesson[]
+  attendance Attendance[]
+  plans      Plan[]
+  messages   Message[]
+  agentLogs  AgentLog[]
+
+  @@index([classId])
+  @@index([parentId])
+  @@map("students")
+}
+
+// ---------- Lessons and mistakes ----------
+
+model Lesson {
+  id          Int          @id @default(autoincrement())
+  studentId   Int          @map("student_id")
+  lessonDate  DateTime     @map("lesson_date") @db.Date
+  surahNumber Int          @map("surah_number")
+  startAyah   Int          @map("start_ayah")
+  endAyah     Int          @map("end_ayah")
+  lessonType  LessonType   @map("lesson_type")
+  status      LessonStatus
+
+  student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  mistakes Mistake[]
+
+  @@index([studentId, lessonDate])
+  @@map("lessons")
+}
+
+model Mistake {
+  id          Int         @id @default(autoincrement())
+  lessonId    Int         @map("lesson_id")
+  ayahNumber  Int         @map("ayah_number")
+  mistakeType MistakeType @map("mistake_type")
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+  @@map("mistakes")
+}
+
+model Attendance {
+  id        Int              @id @default(autoincrement())
+  studentId Int              @map("student_id")
+  date      DateTime         @db.Date
+  status    AttendanceStatus
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  // One attendance record per student per day. This also serves as the
+  // index for looking up a student's attendance.
+  @@unique([studentId, date])
+  @@map("attendance")
+}
+
+// ---------- AI drafts that need teacher approval ----------
+
+model Plan {
+  id          Int            @id @default(autoincrement())
+  studentId   Int            @map("student_id")
+  surahNumber Int            @map("surah_number")
+  startAyah   Int            @map("start_ayah")
+  endAyah     Int            @map("end_ayah")
+  lessonType  LessonType     @map("lesson_type")
+  reason      String
+  status      ApprovalStatus @default(PENDING)
+  decidedById Int?           @map("decided_by")
+  decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student   Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  decidedBy User?      @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+  agentLogs AgentLog[]
+
+  @@index([studentId])
+  @@index([status])
+  @@index([decidedById])
+  @@map("plans")
+}
+
+model Message {
+  id          Int            @id @default(autoincrement())
+  studentId   Int            @map("student_id")
+  body        String
+  status      ApprovalStatus @default(PENDING)
+  decidedById Int?           @map("decided_by")
+  decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student   Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  decidedBy User?      @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+  agentLogs AgentLog[]
+
+  @@index([studentId])
+  @@index([status])
+  @@index([decidedById])
+  @@map("messages")
+}
+
+// ---------- Audit log of every agent action ----------
+
+model AgentLog {
+  id            Int            @id @default(autoincrement())
+  triggeredById Int            @map("triggered_by")
+  studentId     Int?           @map("student_id")
+  action        AgentAction
+  inputSummary  String         @map("input_summary")
+  outputSummary String         @map("output_summary")
+  planId        Int?           @map("plan_id")
+  messageId     Int?           @map("message_id")
+  model         String
+  status        AgentLogStatus
+  errorMessage  String?        @map("error_message")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  triggeredBy User     @relation(fields: [triggeredById], references: [id], onDelete: Restrict)
+  student     Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  plan        Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  message     Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([triggeredById])
+  @@index([studentId])
+  @@index([planId])
+  @@index([messageId])
+  @@map("agent_logs")
+}

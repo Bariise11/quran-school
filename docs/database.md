@@ -1,0 +1,152 @@
+# Database design
+
+PostgreSQL (local PostgreSQL for development), described with **Prisma ORM 7** in `prisma/schema.prisma`.
+
+> **Version note.** We use the latest Prisma 7 (`7.10.x`), the established version, not Prisma 8. Things that are specific to Prisma 7:
+> - The schema file is `prisma/schema.prisma` and has a `generator` block (`prisma-client`, with a required `output` folder, here `src/generated/prisma`) and a `datasource` block.
+> - The database connection string is **not** in the schema. It goes in `prisma.config.ts` (added in a later step), read from `.env`.
+> - `prisma generate` creates the client code. With the new `prisma-client` generator we also need a database adapter (`@prisma/adapter-pg`) when we create the client in code.
+> - There is **no `@@check`** in the schema. Check rules are plain SQL that we put in the first migration (see below).
+>
+> Sources: <https://www.prisma.io/docs/orm/v7/prisma-schema/overview/generators>, <https://www.prisma.io/docs/orm/v7/reference/prisma-config-reference>, <https://www.prisma.io/docs/orm/v7/more/troubleshooting/check-constraints>, <https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/customizing-migrations>.
+
+## The big picture
+
+```
+users (ADMIN / TEACHER / PARENT)
+  |-- teaches --> classes --> students <-- is parent of -- users
+                                 |
+        +------------+-----------+------------+-------------+
+        |            |           |            |             |
+     lessons     attendance    plans       messages     agent_logs
+        |                        ^            ^             |
+     mistakes                    +- plan_id --+-- message_id-+
+                                  (both optional)
+```
+
+Two groups of tables:
+
+1. **School records** (what really happened): `users`, `classes`, `students`, `lessons`, `mistakes`, `attendance`.
+2. **AI work that needs a teacher** (what the agent suggested): `plans`, `messages`, and `agent_logs` (a record of everything the agent did).
+
+## Models, in simple words
+
+### users
+Everyone who can log in: admins, teachers and parents. `role` says which. `email` is unique, so two people cannot share one. We store `password_hash` (a scrambled version of the password), never the password itself.
+
+### classes
+A class (group of students) with one teacher. `teacher_id` points to a row in `users`. One teacher can have many classes; each class has exactly one teacher.
+
+### students
+A student belongs to one class (`class_id`) and has one parent account (`parent_id`, a row in `users`). One parent can have several children. `joined_on` and `date_of_birth` are plain dates (no time). `is_active` is `true` by default; set it to `false` when a student leaves, instead of deleting them, so their history is kept. (Screens and the agent should skip inactive students.)
+
+### lessons
+One recorded lesson for one student on one day: which surah and which ayah range (`start_ayah` to `end_ayah`), whether it was `NEW` memorization or `REVISION`, and how it went (`PASSED`, `INCOMPLETE`, `WEAK`). This is the history the agent reads to plan what comes next.
+
+### mistakes
+A mistake made during a lesson: which ayah, and what kind (`FORGOTTEN`, `TAJWEED`, `PRONUNCIATION`, `SKIPPED`). A lesson can have many mistakes. If a lesson is deleted, its mistakes go with it.
+
+### attendance
+Whether a student was `PRESENT`, `ABSENT`, `LATE` or `EXCUSED` on a given date. The database refuses a second row for the same student and date (`@@unique([studentId, date])`).
+
+### plans
+A plan the **AI drafted** for a student: what to learn or revise next (surah, ayah range, `lesson_type`) and the `reason`. It starts as `PENDING`. A teacher sets it to `APPROVED` or `REJECTED`; then `decided_by` (which teacher) and `decided_at` (when) are filled in.
+
+### messages
+A message the **AI drafted** for a student's parent. Same approval flow as plans: starts `PENDING`, and nothing is sent until a teacher approves it. Both tables use the same `ApprovalStatus` enum.
+
+### agent_logs
+The audit trail. Every time the agent runs we write a row: who triggered it (`triggered_by`), which student (optional), what action (`GENERATE_PLAN` or `DRAFT_MESSAGE`), a short summary of the input and output, which AI `model` was used, whether it worked (`SUCCESS` / `FAILED`) and the `error_message` if it failed. `plan_id` links to the plan it created and `message_id` links to the message it drafted. Both are optional: a failed run has neither, and a plan run has no message.
+
+## Relationships
+
+| From | To | Meaning |
+|---|---|---|
+| `classes.teacher_id` | `users.id` | each class has one teacher |
+| `students.class_id` | `classes.id` | each student is in one class |
+| `students.parent_id` | `users.id` | each student has one parent account |
+| `lessons.student_id` | `students.id` | many lessons per student |
+| `mistakes.lesson_id` | `lessons.id` | many mistakes per lesson |
+| `attendance.student_id` | `students.id` | one row per student per day |
+| `plans.student_id` | `students.id` | many drafted plans per student |
+| `plans.decided_by` | `users.id` | the teacher who decided (empty while pending) |
+| `messages.student_id` | `students.id` | many drafted messages per student |
+| `messages.decided_by` | `users.id` | the teacher who decided (empty while pending) |
+| `agent_logs.triggered_by` | `users.id` | who ran the agent |
+| `agent_logs.student_id` | `students.id` | which student (optional) |
+| `agent_logs.plan_id` | `plans.id` | which plan it produced (optional) |
+| `agent_logs.message_id` | `messages.id` | which message it drafted (optional) |
+
+In the schema, each relation has two sides. The side with the `...Id` column is the one that stores the link (`@relation(fields: [...], references: [...])`). The other side is a list (for example `User.taughtClasses Class[]`) so we can ask "which classes does this teacher teach?". Lists do not create columns.
+
+## What happens when something is deleted (`onDelete`)
+
+- **Cascade** (delete the children too): lessons, mistakes, attendance, plans and messages of a deleted student. Needed if a family asks us to remove their child's data.
+- **Restrict** (refuse the delete): a user who teaches a class, is a parent of a student, decided a plan or message, or triggered the agent. We must not lose who approved something or who ran the agent. A class or user with students cannot be deleted by accident.
+- **SetNull** (keep the row, clear the link): `agent_logs.student_id`, `agent_logs.plan_id` and `agent_logs.message_id`. The log survives even if the student, plan or message is removed.
+
+## Check rules (SQL, added in the first migration)
+
+Prisma 7 cannot describe check constraints in `schema.prisma`, so the database rules below are written as SQL. They must be added to the **first migration** by hand:
+
+1. Create the migration without applying it: `npx prisma migrate dev --create-only --name init`
+2. Open the new `prisma/migrations/<timestamp>_init/migration.sql` and paste the SQL below at the **end** of the file.
+3. Apply it: `npx prisma migrate dev`
+
+Because the SQL lives in a migration file, it is committed to Git and runs on every database (local and production). Prisma does not know about these constraints, so they do not appear in `schema.prisma`, and a later `prisma migrate dev` will leave them alone.
+
+```sql
+-- Quran references must be in a valid range.
+ALTER TABLE "lessons"
+  ADD CONSTRAINT "lessons_surah_range" CHECK ("surah_number" BETWEEN 1 AND 114),
+  ADD CONSTRAINT "lessons_ayah_range"  CHECK ("start_ayah" >= 1 AND "end_ayah" >= "start_ayah");
+
+ALTER TABLE "mistakes"
+  ADD CONSTRAINT "mistakes_ayah_positive" CHECK ("ayah_number" >= 1);
+
+ALTER TABLE "plans"
+  ADD CONSTRAINT "plans_surah_range" CHECK ("surah_number" BETWEEN 1 AND 114),
+  ADD CONSTRAINT "plans_ayah_range"  CHECK ("start_ayah" >= 1 AND "end_ayah" >= "start_ayah");
+
+-- Approval consistency: a draft is either PENDING with no decision,
+-- or decided (APPROVED / REJECTED) with who decided and when.
+ALTER TABLE "plans"
+  ADD CONSTRAINT "plans_decision_consistent" CHECK (
+    ("status" = 'PENDING' AND "decided_by" IS NULL AND "decided_at" IS NULL)
+    OR
+    ("status" <> 'PENDING' AND "decided_by" IS NOT NULL AND "decided_at" IS NOT NULL)
+  );
+
+ALTER TABLE "messages"
+  ADD CONSTRAINT "messages_decision_consistent" CHECK (
+    ("status" = 'PENDING' AND "decided_by" IS NULL AND "decided_at" IS NULL)
+    OR
+    ("status" <> 'PENDING' AND "decided_by" IS NOT NULL AND "decided_at" IS NOT NULL)
+  );
+```
+
+What they enforce, so even a bug in our code cannot break them:
+
+- Surah number is 1 to 114; `start_ayah >= 1` and `end_ayah >= start_ayah` (lessons and plans); `ayah_number >= 1` (mistakes).
+- **Approval consistency** (plans and messages): a plan or message cannot be approved or rejected without recording who decided and when, and a pending one cannot already have a decision.
+
+Enum columns (role, status, lesson type, ...) are real PostgreSQL enum types in Prisma 7, so the database already refuses any value that is not in the list. No check is needed for those.
+
+> **Not tested yet.** This SQL has not been run against a database. We will run it for the first time when we create the first migration on local PostgreSQL.
+
+## Design choices and assumptions
+
+- **Names:** tables and columns are `snake_case` in PostgreSQL (as in the design); in code they are `camelCase` (`fullName`) through `@map` / `@@map`. Enum types are also mapped to snake_case (`user_role`, `approval_status`, ...).
+- **IDs:** whole numbers that count up (`1, 2, 3...`). Simple to read while learning. They are guessable, so every page and API route must check the logged-in user is allowed to see that record. These IDs are also what we send to the AI instead of names.
+- **Required vs optional:** every column is required except `decided_by`, `decided_at`, `agent_logs.student_id`, `agent_logs.plan_id`, `agent_logs.message_id` and `agent_logs.error_message`.
+- **Dates:** birth date, joined date, lesson date and attendance date are date-only columns (`@db.Date`, no time). `created_at` and `decided_at` are timestamps with time zone (`@db.Timestamptz(3)`), so they stay correct when the server and the users are in different time zones.
+- **Indexes:** PostgreSQL does not index foreign keys by itself, so the schema has `@@index` on the link columns we search by (for example all plans of a student, or all `PENDING` plans for the teacher's review queue). The attendance unique rule also acts as its index.
+
+## Not enforced by the database (the app must check)
+
+- `classes.teacher_id` must be a user with role `TEACHER`; `students.parent_id` must have role `PARENT`; `decided_by` must be a `TEACHER` or `ADMIN`.
+- Store emails in lower case so `A@x.com` and `a@x.com` are not two accounts.
+- A Quran reference (surah and ayah) must also be validated against a verified source, such as the real number of ayahs in each surah. The database only checks the broad range.
+- `input_summary` and `output_summary` must never contain names, phone numbers or other identifying details. Use IDs.
+- A rejected or approved plan must not be edited again; create a new plan instead.
+- Inactive students (`is_active = false`) must be skipped by the agent and by the class lists.
