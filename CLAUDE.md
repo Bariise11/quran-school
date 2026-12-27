@@ -5,6 +5,9 @@
 Next.js + TypeScript + PostgreSQL. The core is an AI agent that plans each student's memorization and revision. A teacher must approve every plan and every message before it takes effect or is sent.
 
 Project requirements: `docs/requirements.md`.
+Feature list and status: `docs/features.md` (the full list, what is built and what is not).
+Database and build plan: `docs/plan.md` (a PROPOSAL until the user approves it; do not build from it before then).
+Current database: `docs/database.md`.
 
 ## How to work with me (the user is learning)
 
@@ -21,6 +24,13 @@ Project requirements: `docs/requirements.md`.
 - Never let the agent send messages or change a student's plan directly.
 - The AI must never write or generate Quran text. Any Quran text or references must come from a verified source.
 - Do not send students' or parents' names, phone numbers, or other identifying details to the AI API. Use IDs instead.
+- What the AI API may see is listed in `docs/plan.md` section 4: numbers, categories and IDs only. **Never** names, emails, phone numbers, addresses, exact dates of birth, class names, fee data, or any free-text note. Drafts use placeholders (`{student_name}`, `{parent_name}`) that our server fills in after approval. One piece of code builds the agent's input, and it is tested.
+- The agent only reads through a few read-only functions and only writes **pending** drafts (plans, flags, messages). It cannot approve, send, edit people, touch money, or delete.
+- **No invented data.** No fake students, payments, results, statistics, or testimonials in the development or production databases or on any screen. Tests use the test database only. Every number shown is computed from real records.
+- **Remove means deactivate.** Never hard-delete people, payments, results, or certificates. Suspend, deactivate, void, or revoke, and keep the history.
+- **Access is scoped on the server:** admin sees everything, a teacher only students in their assigned classes, a parent only their linked children. Check it in server code on every page, action, and export.
+- Money is record-keeping only (no online payments). Store amounts as whole minor units (integers), never floating point.
+- Quran page, juz, and ayah data comes only from the verified, cross-checked reference table (see `docs/plan.md`).
 
 ## Project requirements checklist
 

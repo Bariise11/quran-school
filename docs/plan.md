@@ -1,0 +1,200 @@
+# Plan: database changes and build order
+
+> **Status: PROPOSAL. Not approved. Nothing in this file has been built.**
+> Do not write code for anything here until the user has approved the plan. The feature list is in
+> `docs/features.md`; this file says how to build it. The current database is described in
+> `docs/database.md` (schema v1).
+
+## 1. Why change the database now
+
+The database holds **no real data yet**: one admin account, no students, no lessons. Restructuring
+costs almost nothing today and would be painful after real students are entered. So the plan changes
+the shape of the data once, early (Day 1), instead of patching it later.
+
+Three things in schema v1 do not fit the new features:
+- A student has **one** parent (`students.parent_id`) and a class has **one** teacher (`classes.teacher_id`).
+  The features need many-to-many links.
+- A plan is **one** surah/ayah range. The agent needs to plan a **week** with several new and revision items.
+- There is no page or juz information, and nothing that checks an ayah really exists.
+
+## 2. Summary
+
+### Existing tables that change
+
+| Table | Change | Why |
+|---|---|---|
+| `users` | `is_active` becomes `status` (PENDING, ACTIVE, SUSPENDED, REMOVED); add `phone`, `status_reason`, `status_changed_at`, `status_changed_by`; a pending account can never be ADMIN | R1, R2 |
+| `classes` | remove `teacher_id`; add `is_active` | teachers move to `class_teachers` (R2) |
+| `students` | remove `parent_id`; add `left_on` and `left_reason`; keep `is_active` | parents move to `student_guardians` (R2) |
+| `lessons` | add `recorded_by`, `start_page`, `end_page`, `plan_item_id` (optional); the surah and ayah columns get foreign keys to the verified ayah table | R3, N1 |
+| `mistakes` | add `surah_number` (kept equal to the lesson's surah by a foreign key); foreign key to the ayah table | N1 |
+| `attendance` | add `recorded_by`, `note`, `updated_at` | R3 |
+| `plans` | becomes a **header** (student, week start, reason, approval fields); the range columns move to `plan_items` | R4 |
+| `messages` | add `kind`, `ai_draft_body` (original draft kept), `edited_by_teacher`; `body` is the current text with placeholders | R4, R5 |
+| `agent_logs` | add `run_id`, `prompt_version`, token counts, `latency_ms`, `request_json` and `response_json` (IDs and numbers only), new action `FLAG_STUDENT`, link to a flag | R4 logging |
+
+Unchanged: `sessions`, `failed_logins`, and every check rule that still applies (the approval
+consistency rule stays on `plans` and `messages`).
+
+### New tables
+
+| Table | Purpose | Feature |
+|---|---|---|
+| `student_guardians` | links a student to parents or guardians (relationship, primary contact, receives messages) | R2, R5 |
+| `class_teachers` | links a class to teachers (main or assistant) | R2, R3 |
+| `signup_attempts` | rate limit for the public sign-up (same idea as `failed_logins`) | R1 |
+| `reference_sources` | where the Quran reference data came from: name, URL, licence, date, checksum | N1 |
+| `surahs` | the 114 surahs and their ayah counts | N1 |
+| `quran_ayahs` | all 6,236 ayahs with their page (1 to 604) and juz (1 to 30). **No Quran text.** | N1 |
+| `student_ayah_progress` | per student and ayah: learning or memorized, first memorized on, last revised on, last result | R3, R4, N1 |
+| `plan_items` | the lines of a weekly plan: day, new or revision, surah and ayah range, pages | R4 |
+| `student_flags` | an agent flag: kind, severity, reason, numeric evidence, open, acknowledged or dismissed | R4 |
+| `student_evaluations` | behavior and performance ratings with a daily or weekly note and a "share with parent" choice | N2 |
+| `fee_charges` | an amount a student owes (label, month, due date, active or cancelled) | N3 |
+| `payments` | money received from a parent, with a receipt number; void instead of edit | N3 |
+| `payment_allocations` | which charges a payment paid, and how much | N3 |
+| `exams`, `exam_results` | an exam and each student's score and outcome | N4 |
+| `certificates` | issued certificates with a number and verification code; revoked, never deleted | N4 |
+| `audit_logs` | who did what to what and when, for every important action | N5, all |
+| `school_settings` | one row: school name, currency, time zone, first day of the week, receipt and certificate prefixes | N3, N4 |
+| `notification_outbox` | queued SMS or email for approved messages (only if O1 is built) | O1 |
+
+## 3. Details and decisions inside the design
+
+**People and sign-up (R1, R2).** `users.status` replaces `is_active`. Only `ACTIVE` can sign in. A
+sign-up creates a `PENDING` row with the requested role (PARENT or TEACHER); a check rule forbids a
+pending ADMIN. Suspend and remove revoke all sessions in the same action. Students keep `is_active`;
+removing a student sets it to false and records when and why. `login()` and the seed keep working.
+
+**Links (R2).** `student_guardians(student_id, parent_id)` and `class_teachers(class_id, teacher_id)` are
+many-to-many. A partial unique index allows one MAIN teacher per class. Since there is no data, the
+old columns are removed in the same migration. All "who may see this student" rules come from these
+two tables.
+
+**Quran reference and page/juz (N1).**
+- `quran_ayahs(surah_number, ayah_number, page, juz)` has 6,236 rows, derived from the page and juz
+  start points in the verified source. The import runs once as a script, records its source in
+  `reference_sources`, and fails unless the totals and the known boundaries match, and unless a
+  second independent source agrees.
+- Lessons, plan items and mistakes reference this table with **composite foreign keys**, so the database
+  itself refuses an ayah that does not exist. This is stronger than the range check rules in v1.
+- Source candidate (checked): Tanzil `quran-data.xml`, licence CC-BY, credit shown in the app footer or about page.
+
+**Progress (R3, R4).** `student_ayah_progress` is updated in the same transaction as every lesson
+change, and a recompute function can rebuild it from lessons. A test proves both give the same result.
+Pages and juz progress are counted by joining to `quran_ayahs`. This keeps the agent's questions and
+the reports fast. (Alternative: compute from lessons every time. Simpler, slower. Recommended: the table.)
+
+**Plans, flags and messages (R4).**
+- `plans` (header) + `plan_items`: the approval fields and the approval consistency check stay on the header.
+- Flags: the **code** computes the numbers (days since last lesson, attendance rate, mistake counts,
+  pages behind the plan). The agent decides which students to flag and why; the numbers it quotes are
+  checked against the computed ones, so it cannot invent evidence.
+- Messages hold placeholders only. The agent's original draft is kept for the audit; a teacher's edit
+  replaces `body`. Approved messages appear in the parent portal.
+
+**Ratings (N2).** Ratings are 1 to 5 with a check rule; one entry per student, period and author.
+`share_with_parent` is false by default.
+
+**Fees (N3).** Amounts are integers in minor units; one currency, from `school_settings`. A payment
+belongs to a paying parent and is split over charges by `payment_allocations`. A payment is
+immutable; `VOIDED` with a reason and who did it. Receipt numbers come from a database sequence
+(a rolled-back transaction can leave a gap, which is acceptable and explainable). Check rules: amounts
+positive, an allocation never exceeds its payment or its charge (enforced in a locked transaction
+and tested).
+
+**Exams and certificates (N4).** One result per student per exam. A certificate is created by a
+person, has a unique number and verification code, and its PDF is generated from the row, so it
+cannot drift from the record.
+
+**Audit (N5).** `audit_logs` is written in the same transaction as the action it records, so an action
+cannot succeed without its log entry. It stores IDs and short summaries, not personal data.
+
+**Check rules (SQL, added to each migration, as in v1):** status transitions that must be consistent
+(a removed user has a reason and a time), ratings 1 to 5, money greater than zero, allocations not
+above their payment, one main teacher per class, no pending admin.
+
+**Migrations.** Four, each applied to the test database first and followed by tests of its check rules:
+(a) people, structure, settings, audit and reference tables; (b) learning: lessons, progress, plans,
+flags, messages, agent logs, ratings; (c) money, exams and certificates; (d) the optional outbox.
+
+## 4. What the AI agent may and may not see
+
+| The agent receives | The agent never receives |
+|---|---|
+| a student **ID** (or a per-run alias) and a class ID | names of students, parents or teachers |
+| age in whole years | exact date of birth |
+| pages and juz memorized, which pages are due for revision, days since last revision | email addresses, phone numbers, addresses |
+| mistake counts by type and by page | **any free-text note**: teacher notes, exam notes, evaluation notes, reasons |
+| attendance rates over recent weeks | class names (they can identify a teacher), school name |
+| rating numbers (1 to 5) and dates as "days ago" | fee amounts, balances, payment history |
+| the current plan's items and how much was completed | anything not listed on the left |
+
+Output rules: the agent returns structured data only (validated). Messages use only the placeholders
+`{student_name}` and `{parent_name}`; any other braces, email-like text, or digit sequences that look
+like phone numbers cause the draft to be rejected. The agent never writes Quran text.
+
+**Agent permissions.** Read: a few read-only functions that return the table above. Write: it can only
+create **pending** plans, flags and messages. It cannot approve, send, edit people, touch money or
+delete anything. It is started by a teacher (their classes only) or an admin, and every run is logged.
+
+## 5. Day-by-day build order
+
+Assumption: about **12 working days** remain. If fewer, apply the cut line (section 6) from the
+start. Each day is several small steps, each explained, tested, committed and pushed, and each ends
+with a report against `docs/requirements.md`. After every day the app is deployed.
+
+| Day | What gets built | Done when |
+|---|---|---|
+| **0** (before coding) | You answer the decisions in section 7; you buy the domain and paid hosting (lead time matters) | decisions recorded in this file |
+| **1** | Migration (a): `users.status`, `student_guardians`, `class_teachers`, settings, audit, reference tables. **Import and cross-check the page/juz data.** Login honours the new statuses. **First deployment** to the real domain with HTTPS and the production database | tests pass; the current app is live on the domain; the import checks pass |
+| **2** | Public **sign-up**, the **approval queue**, admin **add, edit, suspend, remove** for users; audit entries; sessions revoked on suspend | a parent signs up, is approved, signs in; a suspended user is locked out at once |
+| **3** | Admin: **classes, students, parent-child links, teacher assignment**; the scoped-access helpers; an **authorization matrix test** (each role against each kind of record) | teacher sees only own classes, parent only own children, proven by tests |
+| **4** | Teacher: **attendance**, **lesson entry** (ayah range, pages and juz filled in), **mistakes**, progress table kept in step, **progress view** | a lesson updates pages and juz progress; recompute equals incremental |
+| **5** | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; migration (b) completed (plans and plan items, flags, message changes, agent log columns) | ratings saved and shown; check rules tested |
+| **6** | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
+| **7** | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
+| **8** | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
+| **9** | **Fees:** charges, payments, allocation, receipts, paid/unpaid lists, parent balance and history | money tests pass (partial payments, voids, rounding) |
+| **10** | **Exams and results, certificates (PDF)**; **admin dashboard** with real totals and the activity log | totals match direct queries; certificate PDF correct |
+| **11** | **Reports** (N6: financial, attendance, academic), charts, **Excel and PDF** export | exports match the screens; access rules hold for exports |
+| **12** | **Hardening and release:** security review, sign-up abuse test, accessibility pass, backup and restore test, final production release, requirements audit, demo script | every item of `docs/requirements.md` checked and listed as done, missing or untested |
+| **After** | **O1** SMS or email alerts, only if time remains | outbox with retries |
+
+## 6. Cut line and risks
+
+**This is a lot for about 12 days at a one-small-step-at-a-time pace.** If the schedule slips, cut in
+this order, never touching the core (R1 to R6, N1, and the agent's approval rule):
+1. O1 notifications (already last)
+2. PDF export of reports (keep Excel and on-screen tables)
+3. Charts (keep tables)
+4. Certificates as a printable page instead of a generated PDF
+5. Exams (keep results as a simple list)
+
+| Risk | Plan |
+|---|---|
+| Arabic names in PDFs (right-to-left text and fonts) | test on Day 10 with a real Arabic name before building the exports; fallback is a printable HTML page |
+| Deployment surprises (database pooler, time zone, environment variables) | first deploy on Day 1, repeated daily |
+| Data from one family or class leaking to another | the authorization matrix test (Day 3) is reused on every new page |
+| Agent cost, slowness or odd output | daily cost cap, call timeouts, strict output validation, every failure logged and nothing saved |
+| Money errors | integer amounts, immutable payments, locked transactions, tests for partial payments and voids |
+| Public sign-up abuse | rate limit, honeypot, approval needed, nothing accessible while pending |
+| Scope too large | cut line above; the demo must show the agent loop working before the other features |
+
+## 7. Decisions needed from you (Day 0)
+
+1. **Hosting and domain.** Paid hosting is required. Options: (a) a small VPS (Node and PostgreSQL on
+   it, with backups), or (b) a paid platform plan plus a managed PostgreSQL with a direct connection.
+   Which budget and provider? Which domain name?
+2. **Currency and fees.** Which currency? Monthly fee per student or per class? Sibling discounts?
+3. **Mushaf.** Assumed: the standard 604-page Madani mushaf. Confirm.
+4. **Language.** English screens for now, with Arabic names stored and displayed? Arabic screens later?
+5. **Who signs up.** Parents and teachers. May a parent state which child they are, or does the admin link everything? (Recommended: the admin links.)
+6. **AI provider and budget.** Which provider and model, who creates the API key, and what monthly
+   limit? (Pricing and model choice will be checked in the provider's current documentation on Day 6.)
+7. **"Falling behind" thresholds.** Starting values to confirm: no new lesson for 7 days, attendance
+   under 75% over 4 weeks, revision overdue by 14 days. They will be settings, not hard-coded.
+8. **School week.** Which days are school days, and which day does the week start on?
+9. **Ratings.** 1 to 5 for both behavior and performance? Daily, weekly, or both?
+10. **Certificates.** Wording, who signs, and whether anyone needs to verify one online.
+11. **Demo data.** The rule is no invented data. Will you enter real records for the demo, or should the demo use only the screens and the test database?

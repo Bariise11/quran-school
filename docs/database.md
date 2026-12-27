@@ -1,5 +1,9 @@
 # Database design
 
+> **This file describes the schema as it is today (v1).** The proposed changes for the new features
+> (sign-up approval, many-to-many links, page and juz tracking, fees, exams, audit logs) are in
+> `docs/plan.md`. They are a proposal and are **not** built yet.
+
 PostgreSQL (local PostgreSQL for development), described with **Prisma ORM 7** in `prisma/schema.prisma`.
 
 > **Version note.** We use the latest Prisma 7 (`7.10.x`), the established version, not Prisma 8. Things that are specific to Prisma 7:

@@ -1,0 +1,167 @@
+# Feature list
+
+The full list of what the Quran School Management System must do, and where each feature stands.
+Requirements for the final project are in `docs/requirements.md`. The database proposal and the
+day-by-day build order are in `docs/plan.md`.
+
+**Status:** `BUILT` (done and tested) · `TODO` (agreed, not started) · `OPTIONAL` (only if time remains).
+
+## Principles that apply to every feature
+
+1. **The AI agent is the core of the product.** It plans each student's memorization and revision,
+   flags students who are falling behind, and drafts messages to parents. Everything else exists to
+   give the agent good data and to act on what it proposes.
+2. **A teacher approves everything the agent produces.** The agent can only *propose*: plans,
+   flags and messages are saved as pending drafts. Nothing is applied, shown to a parent as final,
+   or sent until a teacher approves it. This is enforced in the database and the server code, not
+   only in the screens.
+3. **Privacy contract for the AI API.** No names, email addresses, phone numbers, addresses, exact
+   dates of birth or free-text notes ever go to the AI API. The agent sees only numbers, categories
+   and IDs. Drafts use placeholders such as `{student_name}` and `{parent_name}`, which our server
+   fills in after approval.
+4. **No invented data.** No fake students, payments, results, statistics or testimonials, in the
+   development or production databases or on any screen. Tests use the separate test database only.
+   Every number on a dashboard or report is computed from real records.
+5. **Quran data comes from a verified source.** The AI never writes Quran text. Surah, ayah, page
+   and juz boundaries come from one imported, cross-checked reference table (see N1). The database
+   refuses ayah references that do not exist.
+6. **Access is scoped on the server.** Admin sees everything. A teacher sees only students in the
+   classes they are assigned to. A parent sees only their own linked children. Checked in server
+   code on every page, action and export, and tested for each role.
+7. **Remove means deactivate.** People, payments, results and certificates are never hard-deleted.
+   They are suspended, deactivated, voided or revoked, and the history stays.
+8. **Everything important is logged.** Admin actions, approvals, payments, exports and every agent
+   action are written to an audit trail.
+9. **Money is record-keeping only.** No online payments. Amounts are stored as whole minor units
+   (for example cents), never as floating point numbers.
+10. **Each step is tested and reported** against `docs/requirements.md`: what is done, what is
+    missing, what was not tested.
+
+## Built so far
+
+Kept as is. Not part of the remaining work except where a feature below says it changes.
+
+| Feature | Status |
+|---|---|
+| Email and password login; passwords hashed (bcrypt, NFKC, 72-byte rule); no public sign-up yet | BUILT |
+| Database sessions (8 hours, revocable), HttpOnly cookie, logout, rate limit on failed logins | BUILT |
+| Roles ADMIN, TEACHER, PARENT with server-side checks (`requireRole`) | BUILT |
+| First admin created by a seed script from `.env` | BUILT |
+| Login page and dashboard, green/cream/gold design, light and dark mode, phone layout | BUILT |
+| Login form never filled by a browser or password manager; typed email kept after a wrong password | BUILT |
+| Database v1: 11 tables with check rules (users, sessions, classes, students, lessons, mistakes, attendance, plans, messages, agent_logs, failed_logins) | BUILT |
+| Automated tests (294) against a separate test database | BUILT |
+
+## Remaining features
+
+### R1. Sign-up with admin approval — TODO
+- A public sign-up page for **parents and teachers**. Nobody can sign up as an admin.
+- A new account is **pending**: it cannot sign in until an admin approves it.
+- The admin sees a queue of pending accounts and approves or rejects each one (rejection has a reason).
+- Protection against abuse: a limit on sign-up attempts and a hidden honeypot field. The same password
+  rules as login.
+- Signing in with a pending, suspended or removed account gives a clear message, shown only after
+  the password has been checked, so the form still does not reveal which emails exist.
+
+### R2. Admin: manage people, classes and links — TODO
+- Add, edit, **suspend** and **remove** students, teachers and parents. Suspend and remove end all
+  of the person's sessions at once. Remove means deactivate; history is kept.
+- Create, edit and deactivate classes.
+- **Link parents to children.** A child can have more than one parent or guardian and a parent can
+  have several children. One link can be marked as the primary contact.
+- **Assign teachers to classes.** A class can have a main teacher and assistants; a teacher can have
+  several classes.
+- Every change is written to the audit trail.
+
+### R3. Teacher: memorization progress, mistakes, attendance — TODO
+- Mark attendance for a class on a date (present, absent, late, excused).
+- Record a lesson: the surah and ayah range (pages and juz are filled in automatically from the
+  verified table), new memorization or revision, and the result (passed, incomplete, weak).
+- Record mistakes by ayah and type (forgotten, tajweed, pronunciation, skipped).
+- See each student's progress: pages and juz memorized, what was revised recently, what is overdue.
+- A teacher only sees and edits students in their own classes.
+
+### R4. AI agent (the core) — TODO
+- **Plans** each student's new memorization and revision for the coming week, using their real
+  history (progress, mistakes, attendance, ratings).
+- **Flags** students who are falling behind (behind on memorization, revision overdue, low
+  attendance, repeated mistakes, dropping performance), with a reason.
+- **Drafts parent messages** (progress update, absence, falling behind) using placeholders.
+- The teacher **approves, edits or rejects** every plan and message, and **acknowledges or dismisses**
+  every flag. Nothing reaches a parent before approval.
+- **Safety:** the agent only reads through a small set of read-only functions and only writes pending
+  drafts. Its output is validated before it is saved (valid surah, ayah and page ranges; no names or
+  contact details; only known placeholders). A failed or invalid run saves nothing and is logged.
+- **Logging:** every run is logged: who started it, which student, the model used, a summary of the
+  input and output (IDs and numbers only), result, errors, and the size of the request.
+- **Limits:** a cap on students per run, on cost per day and on time per call; the API key is
+  server-side only.
+
+### R5. Parent portal — TODO
+- Parents see only their linked children: attendance, memorization progress (pages and juz), the
+  approved weekly plan, **teacher comments** the teacher chose to share, and approved messages.
+- Fees information from N3 is shown here too.
+- Works on a phone.
+
+### R6. Deployment on paid hosting with our own domain — TODO
+- Paid, production-grade hosting; our own registered domain with HTTPS; no `*.vercel.app` or free tier.
+- A production PostgreSQL with backups; secrets only in environment variables.
+- The first deploy happens early (Day 1 of `docs/plan.md`) and is repeated after every day's work, so
+  deployment problems appear early, not at the end.
+
+## New features
+
+### N1. Page and juz tracking from a verified source — TODO
+- Pages (the standard 604-page Madani mushaf) and the 30 juz, for every student's progress and every
+  plan, lesson and report.
+- Source: Tanzil's metadata file (`quran-data.xml`): 114 surahs, 6,236 ayahs, 604 pages, 30 juz,
+  licence CC-BY (credit required). It contains **no Quran text**. Checked on 27 December 2026 against
+  facts known independently: the ayah total, the counts, and the starts of juz 2, 3 and 30 and pages
+  2, 50 and 604 all match.
+- Import once into a reference table, record where it came from (URL, date, checksum), and cross-check
+  it against a second source before it is used.
+
+### N2. Behavior and performance ratings with daily or weekly notes — TODO
+- A teacher records, per student and per day or week: a behavior rating, a performance rating (1 to 5)
+  and an optional note.
+- Each entry has a "share with parent" choice. Shared notes become the parent's "teacher comments".
+- The agent sees the ratings (numbers) but **never the note text**.
+
+### N3. Fees — TODO
+- Record **charges** (for example a monthly fee) per student, and **payments** received from a parent.
+- Each payment gets a **receipt number** and a printable receipt. A payment is never edited or
+  deleted; a mistake is corrected by voiding it with a reason.
+- A payment is allocated to specific charges, so partial payments work.
+- **Paid and unpaid lists** by class and month. **Parent balance and payment history.**
+- No online payments and no payment cards.
+
+### N4. Exam results and certificates — TODO
+- An exam has a date, a scope and a pass mark; each student gets a score and an outcome.
+- A certificate is issued to a student for an exam pass or a completed juz, with a number and a
+  verification code, and a printable PDF. A certificate is revoked, not deleted.
+- Certificates are issued by a person, not by the agent.
+
+### N5. Admin dashboard — TODO
+- Real totals computed from the database: students, teachers, parents, classes, pending sign-ups,
+  today's attendance, fees collected and outstanding, open flags, plans and messages waiting for approval.
+- An activity log: a searchable list of audit entries and agent runs.
+- No placeholder numbers: a total that cannot be computed is not shown.
+
+### N6. Reports with charts and exports — TODO
+- **Financial:** charges, payments and outstanding balances by month and class.
+- **Attendance:** rates by class, student and period.
+- **Academic:** memorization progress, pages and juz, exam results.
+- Charts, and export to **PDF** and **Excel**. Exports follow the same access rules as the screens
+  and are written to the audit trail.
+
+### O1. SMS or email alerts — OPTIONAL, last
+- Only for messages a teacher has already approved, and only if time remains.
+- Messages first appear in the parent portal; SMS or email is an extra delivery channel.
+- Uses an outbox with retries, so a failure never loses or duplicates a message. Provider to be chosen.
+
+## Not in scope
+
+- Online payments of any kind.
+- Student logins (students do not have accounts; teachers and parents act for them).
+- The AI writing, quoting or checking Quran text.
+- Anything the agent could do without a teacher's approval.
