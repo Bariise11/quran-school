@@ -1,28 +1,42 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { logoutAction } from "../../dashboard/actions";
-import { LogoutButton } from "../../dashboard/logout-button";
-import { TopBar } from "../../_components/top-bar";
+import type { Role } from "@/generated/prisma/enums";
+import { AccountActions } from "./account-actions";
+import { TopBar } from "./top-bar";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/admin/users", label: "Users" },
-] as const;
+// The menu each kind of person sees. It only hides links; what a person may
+// really open is decided on the server, on every page and action.
+const NAV: Record<Role, readonly { href: string; label: string }[]> = {
+  ADMIN: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/admin/users", label: "Users" },
+    { href: "/admin/classes", label: "Classes" },
+    { href: "/admin/students", label: "Students" },
+  ],
+  TEACHER: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/teacher/classes", label: "My classes" },
+  ],
+  PARENT: [
+    { href: "/dashboard", label: "Dashboard" },
+    { href: "/parent/children", label: "My children" },
+  ],
+};
 
-// The frame of every administrator page: the green bar, a small menu, and a
-// centred column that works from phone to desktop.
-export function AdminShell({ current, children }: { current: (typeof NAV)[number]["href"]; children: ReactNode }) {
+// The frame of every signed-in page: the green bar, a small menu, and a
+// centred column that works from phone to desktop. `current` is the menu item
+// to underline (a page that is not in the menu, such as "Change password",
+// passes nothing).
+export function AppShell({ role, current, children }: { role: Role; current?: string; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
       <TopBar>
-        <form action={logoutAction}>
-          <LogoutButton />
-        </form>
+        <AccountActions />
       </TopBar>
 
-      <nav aria-label="Administration" className="border-b border-line bg-surface px-4 sm:px-6">
+      <nav aria-label="Main menu" className="border-b border-line bg-surface px-4 sm:px-6">
         <ul className="mx-auto flex w-full max-w-3xl gap-1 overflow-x-auto">
-          {NAV.map((item) => (
+          {NAV[role].map((item) => (
             <li key={item.href}>
               <Link
                 href={item.href}
@@ -47,7 +61,7 @@ export function PageHeader({ title, intro, action }: { title: string; intro?: st
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{title}</h1>
         {intro ? <p className="mt-1.5 text-muted">{intro}</p> : null}
       </div>
       {action}

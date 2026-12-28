@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/lib/dal";
 import { STATUS_RULES, getUserForAdmin, isStatusAction } from "@/lib/users/admin-users";
 import { RoleBadge, StatusBadge } from "../../../../_components/status-badge";
-import { AdminShell, Card, PageHeader, linkQuiet } from "../../../_components/admin-shell";
+import { AppShell, Card, PageHeader, linkQuiet } from "../../../../_components/app-shell";
 import { StatusForm } from "../../status-form";
 
 export const metadata: Metadata = { title: "Please confirm" };
@@ -56,7 +56,7 @@ async function Confirm({ params }: Props) {
   const blocked = user.id === admin.id ? "You can not suspend or remove your own account." : null;
 
   return (
-    <AdminShell current="/admin/users">
+    <AppShell role="ADMIN" current="/admin/users">
       <PageHeader title={text.title} />
       <Card>
         <div className="flex flex-wrap items-center gap-2">
@@ -85,6 +85,6 @@ async function Confirm({ params }: Props) {
           </>
         )}
       </Card>
-    </AdminShell>
+    </AppShell>
   );
 }

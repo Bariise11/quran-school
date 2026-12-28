@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/dal";
 import { LIST_LIMIT, countUsersByStatus, listUsers } from "@/lib/users/admin-users";
 import { Notice } from "../../_components/form-ui";
 import { RoleBadge, StatusBadge } from "../../_components/status-badge";
-import { AdminShell, PageHeader, linkDanger, linkPrimary } from "../_components/admin-shell";
+import { AppShell, PageHeader, linkDanger, linkPrimary } from "../../_components/app-shell";
 import { DONE_MESSAGES, isDoneKey } from "./form-state";
 import { StatusForm } from "./status-form";
 
@@ -38,7 +38,7 @@ async function Users({ searchParams }: { searchParams: Promise<Record<string, st
   const [counts, users] = await Promise.all([countUsersByStatus(), listUsers(tab.status)]);
 
   return (
-    <AdminShell current="/admin/users">
+    <AppShell role="ADMIN" current="/admin/users">
       <PageHeader
         title="Users"
         intro="Approve sign-ups, and add, edit, suspend or remove accounts."
@@ -104,7 +104,7 @@ async function Users({ searchParams }: { searchParams: Promise<Record<string, st
         </ul>
       )}
       {counts[tab.status] > LIST_LIMIT ? <p className="mt-4 text-center text-sm text-muted">Showing the first {LIST_LIMIT} of {counts[tab.status]}.</p> : null}
-    </AdminShell>
+    </AppShell>
   );
 }
 

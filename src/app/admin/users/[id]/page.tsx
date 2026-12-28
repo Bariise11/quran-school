@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/dal";
 import { getUserForAdmin } from "@/lib/users/admin-users";
 import { Notice } from "../../../_components/form-ui";
 import { RoleBadge, StatusBadge } from "../../../_components/status-badge";
-import { AdminShell, Card, linkDanger, linkQuiet } from "../../_components/admin-shell";
+import { AppShell, Card, linkDanger, linkQuiet } from "../../../_components/app-shell";
 import { EditUserForm } from "../edit-user-form";
 import { DONE_MESSAGES, isDoneKey } from "../form-state";
 import { StatusForm } from "../status-form";
@@ -37,7 +37,7 @@ async function User({ params, searchParams }: Props) {
   const isSelf = user.id === admin.id;
 
   return (
-    <AdminShell current="/admin/users">
+    <AppShell role="ADMIN" current="/admin/users">
       <p className="mb-4 text-sm">
         <Link href="/admin/users" className="font-medium underline underline-offset-4">
           ← All users
@@ -89,7 +89,7 @@ async function User({ params, searchParams }: Props) {
           <Access user={user} isSelf={isSelf} />
         </Card>
       </div>
-    </AdminShell>
+    </AppShell>
   );
 }
 

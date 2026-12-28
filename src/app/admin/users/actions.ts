@@ -1,28 +1,16 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getClientIp } from "@/lib/client-ip";
 import { requireRole } from "@/lib/dal";
-import { changeUserStatus, createUserByAdmin, isStatusAction, updateUserDetails, type AdminResult, type StatusAction } from "@/lib/users/admin-users";
+import { parseId } from "@/lib/school/validation";
+import { changeUserStatus, createUserByAdmin, isStatusAction, updateUserDetails, type StatusAction } from "@/lib/users/admin-users";
 import { text } from "@/lib/users/validation";
+import { clientIp, failure } from "../action-helpers";
 import type { AdminFormState, DoneKey } from "./form-state";
 
 // Server Actions are public web addresses: anyone can send a request to one.
 // So EACH action checks for an administrator itself, first, whatever page the
 // form was on. (A person who is not an administrator gets "not found".)
-
-const clientIp = async () => getClientIp(await headers(), process.env.TRUST_PROXY_HEADERS === "true");
-
-function userIdFrom(formData: FormData): number | null {
-  const raw = text(formData.get("userId"));
-  return /^\d{1,9}$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
-}
-
-// Turns a refusal from the core code into what the form shows.
-function failure(result: Extract<AdminResult, { ok: false }>, values?: Record<string, string>): AdminFormState {
-  return result.reason === "invalid_input" ? { fieldErrors: result.fieldErrors, values } : { message: result.message, values };
-}
 
 export async function createUserAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
   const admin = await requireRole("ADMIN");
@@ -39,7 +27,7 @@ export async function createUserAction(_previous: AdminFormState, formData: Form
 
 export async function updateUserAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
   const admin = await requireRole("ADMIN");
-  const userId = userIdFrom(formData);
+  const userId = parseId(formData.get("userId"));
   const values = { name: text(formData.get("name")), email: text(formData.get("email")), phone: text(formData.get("phone")) };
   if (!userId) return { message: "This request is not valid.", values };
 
@@ -52,7 +40,7 @@ const DONE: Record<StatusAction, DoneKey> = { approve: "approved", reject: "reje
 
 export async function statusAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
   const admin = await requireRole("ADMIN");
-  const userId = userIdFrom(formData);
+  const userId = parseId(formData.get("userId"));
   const action = formData.get("action");
   if (!userId || !isStatusAction(action)) return { message: "This request is not valid." };
 

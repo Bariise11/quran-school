@@ -9,6 +9,12 @@ export const fieldOk = "border-field focus-visible:border-ring focus-visible:rin
 export const fieldBad = "border-danger focus-visible:ring-danger/20";
 export const inputClass = (hasError: boolean) => `${fieldBase} h-12 ${hasError ? fieldBad : fieldOk}`;
 
+// The accessibility attributes of an input that has an error message under it.
+export const errorProps = (errors: Record<string, string[] | undefined>, name: string) => ({
+  "aria-invalid": errors[name] ? (true as const) : undefined,
+  "aria-describedby": errors[name] ? `${name}-error` : undefined,
+});
+
 export function AlertIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="mt-0.5 size-4 shrink-0">

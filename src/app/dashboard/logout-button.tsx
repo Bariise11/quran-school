@@ -12,7 +12,7 @@ export function LogoutButton() {
     <button
       type="submit"
       disabled={pending}
-      className="flex h-10 items-center justify-center gap-2 rounded-xl border border-brand-foreground/50 px-4 text-sm font-medium text-brand-foreground transition hover:bg-brand-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
+      className="flex h-10 items-center justify-center gap-2 rounded-xl border border-brand-foreground/50 px-3 text-sm whitespace-nowrap sm:px-4 font-medium text-brand-foreground transition hover:bg-brand-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
     >
       {pending ? (
         <>

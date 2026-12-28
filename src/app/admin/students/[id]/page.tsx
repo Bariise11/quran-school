@@ -1,0 +1,154 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { requireRole } from "@/lib/dal";
+import { listClassesFor } from "@/lib/school/access";
+import { getStudentAdminDetails, listLinkableParents } from "@/lib/school/admin-school";
+import { parseId } from "@/lib/school/validation";
+import { AppShell, Card } from "../../../_components/app-shell";
+import { Notice } from "../../../_components/form-ui";
+import { Badge, BackLink, Loading, formatDate } from "../../../_components/page-bits";
+import { ButtonForm } from "../../_components/button-form";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { reactivateStudentAction, unlinkGuardianAction } from "../actions";
+import { LeaveStudentForm, LinkParentForm, MoveStudentForm, StudentForm } from "../student-forms";
+
+export const metadata: Metadata = { title: "Student" };
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+const RELATIONSHIP_LABELS = { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" } as const;
+const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+export default function StudentPage(props: Props) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <StudentDetails {...props} />
+    </Suspense>
+  );
+}
+
+async function StudentDetails({ params, searchParams }: Props) {
+  const admin = await requireRole("ADMIN");
+  const studentId = parseId((await params).id);
+  if (!studentId) notFound();
+  const student = await getStudentAdminDetails(admin, studentId);
+  if (!student) notFound();
+  const [classes, parents] = await Promise.all([listClassesFor(admin), listLinkableParents(admin)]);
+
+  const { done: doneKey } = await searchParams;
+  const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
+  const activeClasses = classes.filter((item) => item.isActive).map((item) => ({ id: item.id, name: item.name }));
+
+  return (
+    <AppShell role="ADMIN" current="/admin/students">
+      <BackLink href="/admin/students">All students</BackLink>
+      {done ? (
+        <div className="mb-5">
+          <Notice tone="success">{done}</Notice>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-6">
+        <Card>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{student.fullName}</h1>
+            {student.isActive ? <Badge tone="green">At the school</Badge> : <Badge tone="grey">Left</Badge>}
+          </div>
+          <dl className="mt-5 grid gap-x-6 gap-y-3 border-t border-line pt-5 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-muted">Class</dt>
+              <dd className="mt-0.5">
+                <Link href={`/admin/classes/${student.class.id}`} className="font-medium underline underline-offset-4">
+                  {student.class.name}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Date of birth</dt>
+              <dd className="mt-0.5">{formatDate(student.dateOfBirth)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Joined</dt>
+              <dd className="mt-0.5">{formatDate(student.joinedOn)}</dd>
+            </div>
+            {student.leftOn ? (
+              <div>
+                <dt className="text-muted">Left</dt>
+                <dd className="mt-0.5">{formatDate(student.leftOn)}</dd>
+              </div>
+            ) : null}
+            {student.leftReason ? (
+              <div className="sm:col-span-2">
+                <dt className="text-muted">Reason for leaving</dt>
+                <dd className="mt-0.5 break-words whitespace-pre-wrap">{student.leftReason}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </Card>
+
+        <Card title="Details">
+          <StudentForm student={{ id: student.id, name: student.fullName, dateOfBirth: isoDate(student.dateOfBirth), joinedOn: isoDate(student.joinedOn) }} />
+        </Card>
+
+        <Card title="Parents and guardians">
+          {student.guardians.length === 0 ? (
+            <p className="mb-5 text-muted">No parent is linked yet. A parent sees only the children linked here.</p>
+          ) : (
+            <ul className="mb-6 flex flex-col gap-3">
+              {student.guardians.map(({ parent, relationship, isPrimary }) => (
+                <li key={parent.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium break-words">{parent.fullName}</p>
+                      <Badge>{RELATIONSHIP_LABELS[relationship]}</Badge>
+                      {isPrimary ? <Badge tone="green">Main contact</Badge> : null}
+                    </div>
+                    <p className="mt-0.5 text-sm break-all text-muted">{parent.email}</p>
+                    {parent.phone ? <p className="text-sm text-muted">{parent.phone}</p> : null}
+                  </div>
+                  <div className="w-full sm:w-44">
+                    <ButtonForm
+                      action={unlinkGuardianAction}
+                      fields={{ studentId: String(student.id), parentId: String(parent.id) }}
+                      label="Remove link"
+                      pendingLabel="Removing…"
+                      tone="danger"
+                      confirmText="This parent will no longer see this child. The parent account is not changed."
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 className="mb-3 font-medium">Link a parent</h3>
+          <LinkParentForm studentId={student.id} parents={parents} />
+        </Card>
+
+        {student.isActive ? (
+          <>
+            <Card title="Class">
+              <MoveStudentForm studentId={student.id} currentClassId={student.class.id} classes={activeClasses} />
+            </Card>
+            <Card title="Leaving the school">
+              <details className="rounded-xl border border-line">
+                <summary className="flex h-10 cursor-pointer list-none items-center justify-center rounded-xl px-4 text-sm font-semibold transition hover:bg-line/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">Mark as left…</summary>
+                <div className="p-4 pt-3">
+                  <LeaveStudentForm studentId={student.id} />
+                </div>
+              </details>
+            </Card>
+          </>
+        ) : (
+          <Card title="Leaving the school">
+            <div className="flex flex-col gap-3">
+              <p className="text-muted">This student has left. The record and the parent links are kept.</p>
+              <ButtonForm action={reactivateStudentAction} fields={{ studentId: String(student.id) }} label="Reactivate student" pendingLabel="Reactivating…" tone="primary" small={false} />
+            </div>
+          </Card>
+        )}
+      </div>
+    </AppShell>
+  );
+}

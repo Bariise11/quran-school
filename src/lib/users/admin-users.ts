@@ -1,17 +1,14 @@
 import { z } from "zod";
-import { Prisma } from "@/generated/prisma/client";
 import type { Role, UserStatus } from "@/generated/prisma/enums";
+import { Refused, invalid, runAsAdmin, type AdminResult } from "@/lib/admin-tx";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth/password";
 import { adminCreateUserSchema, adminEditUserSchema, reasonSchema, text } from "./validation";
 
-// What an administrator can do with user accounts. Every function:
-//   - re-checks, inside the database transaction, that the actor is an ACTIVE
-//     admin (the page or action has already checked; this is the second lock);
-//   - takes one database lock first, so two admins acting at the same moment
-//     are handled one after the other;
-//   - writes its audit entry in the SAME transaction as the change.
+// What an administrator can do with user accounts. Every function runs through
+// runAsAdmin (src/lib/admin-tx.ts): the actor is re-checked as an ACTIVE admin
+// under a database lock, and the audit entry is written in the same transaction.
 //
 // There is always at least one active administrator, and no separate "last
 // admin" check is needed: only an ACTIVE admin can act (checked after the lock,
@@ -20,52 +17,7 @@ import { adminCreateUserSchema, adminEditUserSchema, reasonSchema, text } from "
 // still an active admin. tests/admin-users.test.ts proves this, including with
 // two admins acting at the same moment.
 
-type Tx = Prisma.TransactionClient;
-
-export type FieldErrors = Record<string, string[] | undefined>;
-export type RefusalReason = "not_found" | "self_action" | "invalid_transition" | "email_taken" | "not_allowed";
-export type AdminResult<T extends object = object> =
-  | ({ ok: true } & T)
-  | { ok: false; reason: "invalid_input"; fieldErrors: FieldErrors }
-  | { ok: false; reason: RefusalReason; message: string };
-
-// Thrown inside a transaction to undo it and report why.
-class Refused extends Error {
-  constructor(
-    readonly reason: RefusalReason,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const ADMIN_LOCK_KEY = 8801; // any fixed number: all admin changes queue behind it
-
-async function runAsAdmin<T extends object>(actorId: number, work: (tx: Tx) => Promise<T>): Promise<AdminResult<T>> {
-  try {
-    const value = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ADMIN_LOCK_KEY})`;
-      const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, status: true } });
-      if (actor?.role !== "ADMIN" || actor.status !== "ACTIVE") {
-        throw new Refused("not_allowed", "Only an active administrator can do this.");
-      }
-      return work(tx);
-    });
-    return { ok: true, ...value };
-  } catch (error) {
-    if (error instanceof Refused) return { ok: false, reason: error.reason, message: error.message };
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { ok: false, reason: "email_taken", message: "Another account already uses this email address." };
-    }
-    throw error;
-  }
-}
-
-const invalid = (error: z.ZodError): AdminResult<never> => ({
-  ok: false,
-  reason: "invalid_input",
-  fieldErrors: z.flattenError(error).fieldErrors,
-});
+const EMAIL_TAKEN = { reason: "email_taken", message: "Another account already uses this email address." } as const;
 
 // ---------- create ----------
 
@@ -109,7 +61,7 @@ export async function createUserByAdmin(actorId: number, input: CreateUserInput,
     });
     await writeAudit(tx, { actorId, action: "USER_CREATED", entityType: "user", entityId: user.id, summary: `Created a ${data.role} account`, ip });
     return { userId: user.id };
-  });
+  }, EMAIL_TAKEN);
 }
 
 // ---------- edit details ----------
@@ -133,7 +85,7 @@ export async function updateUserDetails(actorId: number, userId: number, input: 
     // Field NAMES only: the audit trail does not copy personal data.
     await writeAudit(tx, { actorId, action: "USER_UPDATED", entityType: "user", entityId: userId, summary: `Edited ${changed.join(", ")}`, details: { fields: changed }, ip });
     return { changed };
-  });
+  }, EMAIL_TAKEN);
 }
 
 // ---------- approve, reject, suspend, remove, reactivate ----------

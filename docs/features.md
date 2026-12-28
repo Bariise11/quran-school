@@ -43,7 +43,7 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 
 | Feature | Status |
 |---|---|
-| Email and password login; passwords hashed (bcrypt, NFKC, 72-byte rule); no public sign-up yet | BUILT |
+| Email and password login; passwords hashed (bcrypt, NFKC, 72-byte rule) | BUILT |
 | Database sessions (8 hours, revocable), HttpOnly cookie, logout, rate limit on failed logins | BUILT |
 | Roles ADMIN, TEACHER, PARENT with server-side checks (`requireRole`) | BUILT |
 | First admin created by a seed script from `.env` | BUILT |
@@ -55,7 +55,13 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Login says clearly when an account is pending, suspended or removed, but only after the right password | BUILT |
 | Migration (a): `users.status` (only ACTIVE can sign in), parent and teacher link tables, settings, append-only audit table, empty Quran reference tables | BUILT |
 | Verified Quran reference imported: 114 surahs, 6,236 ayahs, page (1-604) and juz (1-30) per ayah, cross-checked ayah by ayah against a second source with 0 differences; the importer stops and shows differences instead of choosing; Tanzil credit shown on the login page and dashboard | BUILT |
-| Automated tests (508) against a separate test database | BUILT |
+| Change my password (every role): asks for the current password, ends the sessions on all other devices, keeps this one; wrong current passwords count against the login limit | BUILT |
+| Admin classes: add, rename, deactivate (only when empty) and reactivate; assign teachers as main or assistant (one main per class), remove them | BUILT |
+| Admin students: add, edit, move between classes, mark as left (with a reason, nothing deleted) and reactivate; list with Left tab and class filter | BUILT |
+| Parent-child links: several parents per child, several children per parent, one main contact; removing a link takes effect at once | BUILT |
+| Scoped access on the server: teacher sees only active classes they are assigned to and the active students in them; parent sees only linked children; everything else is "not found" | BUILT |
+| Teacher pages (My classes, class, student) and parent page (My children, student); dashboard cards with real counts for each role | BUILT |
+| Automated tests (741) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -68,21 +74,22 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 - Signing in with a pending, suspended or removed account gives a clear message, shown only after
   the password has been checked, so the form still does not reveal which emails exist.
 
-### R2. Admin: manage people, classes and links — PARTLY BUILT
-**Done (Day 2):** add, edit, suspend, remove and reactivate users, with confirmation, reasons, sessions ended at once,
-audit entries, and the rule that an admin can not lock themselves out (so there is always an active admin).
-**Still to do (Day 3):** classes, students, parent-child links, teacher assignment.
+### R2. Admin: manage people, classes and links — BUILT (Days 2 and 3)
+- Add, edit, **suspend** and **remove** users (Day 2); suspend and remove end all of the person's sessions at
+  once, with confirmation and a reason. Remove means deactivate; history is kept.
+- Create, rename and deactivate **classes** (Day 3). A class with students can not be deactivated.
+- Add and edit **students**, move them between classes, mark them as **left** with a reason (Day 3). A student is
+  never deleted; the record and all links are kept, and the administrator can reactivate them.
+- **Link parents to children** (Day 3). A child can have more than one parent or guardian and a parent can have
+  several children. One link can be marked as the main contact. Removing a link takes effect on the parent's next page.
+- **Assign teachers to classes** (Day 3). A class can have one main teacher and assistants; a teacher can have
+  several classes. Making someone main turns the old main teacher into an assistant.
+- Every change is written to the audit trail, in the same transaction as the change.
+
 **Known limits of what is built:** a user's role can not be changed after creation (make a new account); the admin sets
-the first password of an account they create and tells the person themselves (nothing is emailed); there is no
-change-password or forgot-password page yet.
-- Add, edit, **suspend** and **remove** students, teachers and parents. Suspend and remove end all
-  of the person's sessions at once. Remove means deactivate; history is kept.
-- Create, edit and deactivate classes.
-- **Link parents to children.** A child can have more than one parent or guardian and a parent can
-  have several children. One link can be marked as the primary contact.
-- **Assign teachers to classes.** A class can have a main teacher and assistants; a teacher can have
-  several classes.
-- Every change is written to the audit trail.
+the first password of an account they create and tells the person themselves (nothing is emailed); there is a
+change-password page but no forgot-password page; students are not searchable by name yet (class filter only, and
+lists stop at 200); a teacher does not see the parents' contact details (not asked for yet); dates are shown in UTC.
 
 ### R3. Teacher: memorization progress, mistakes, attendance — TODO
 - Mark attendance for a class on a date (present, absent, late, excused).

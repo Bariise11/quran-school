@@ -1,0 +1,19 @@
+// Shown on the next page after a successful change (the ?done= part of the address).
+export const SCHOOL_DONE = {
+  classCreated: "The class was created.",
+  classRenamed: "The class name was saved.",
+  classDeactivated: "The class was deactivated.",
+  classReactivated: "The class was reactivated.",
+  teacherAssigned: "The teacher was assigned.",
+  teacherRemoved: "The teacher was removed from the class.",
+  studentCreated: "The student was added.",
+  studentUpdated: "The details were saved.",
+  studentMoved: "The student was moved to the new class.",
+  studentLeft: "The student was marked as left. The record and all links are kept.",
+  studentReactivated: "The student is active again.",
+  parentLinked: "The parent link was saved.",
+  parentUnlinked: "The parent link was removed. That parent can no longer see this child.",
+} as const;
+
+export type SchoolDoneKey = keyof typeof SCHOOL_DONE;
+export const isSchoolDoneKey = (value: unknown): value is SchoolDoneKey => typeof value === "string" && Object.hasOwn(SCHOOL_DONE, value);

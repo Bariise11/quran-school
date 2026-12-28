@@ -27,6 +27,11 @@
 >   is an active admin, applies the change, ends the person's sessions when they are locked out, and writes its
 >   `audit_logs` row. Nobody can suspend or remove themselves, and only an active admin can act, so there is always
 >   at least one active admin (tested, including two admins acting at the same moment).
+> - **Classes, students and links (Day 3):** no new migration; the tables from migration (a) are used as they are.
+>   Admin changes to classes, students, teacher assignments and parent links use the same locked, audited
+>   transaction as user changes. A student is marked as left (`is_active = false`, `left_on`, `left_reason`), never
+>   deleted. Access is read from `class_teachers` and `student_guardians` on every request (`src/lib/school/access.ts`).
+>   A changed password (`PASSWORD_CHANGED` in `audit_logs`) ends every other session of that user in the same transaction.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireRole } from "@/lib/dal";
-import { AdminShell, Card, PageHeader } from "../../_components/admin-shell";
+import { AppShell, Card, PageHeader } from "../../../_components/app-shell";
 import { CreateUserForm } from "../create-user-form";
 
 export const metadata: Metadata = { title: "Add a user" };
@@ -18,7 +18,7 @@ export default function NewUserPage() {
 async function NewUser() {
   await requireRole("ADMIN");
   return (
-    <AdminShell current="/admin/users">
+    <AppShell role="ADMIN" current="/admin/users">
       <PageHeader title="Add a user" intro="The account is active as soon as you create it." />
       <Card>
         <CreateUserForm />
@@ -28,6 +28,6 @@ async function NewUser() {
           Back to users
         </Link>
       </p>
-    </AdminShell>
+    </AppShell>
   );
 }

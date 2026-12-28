@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
+import { countsFor } from "@/lib/school/access";
 import { countUsersByStatus } from "@/lib/users/admin-users";
+import { AccountActions } from "../_components/account-actions";
 import { DataCredit } from "../_components/data-credit";
 import { ROLE_LABELS } from "../_components/status-badge";
 import { TopBar } from "../_components/top-bar";
-import { logoutAction } from "./actions";
-import { LogoutButton } from "./logout-button";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -25,13 +25,13 @@ async function Dashboard() {
   const user = await requireUser();
   // Real numbers from the database, only for an administrator.
   const counts = user.role === "ADMIN" ? await countUsersByStatus() : null;
+  // Classes and students are counted inside the person's own scope.
+  const school = await countsFor(user);
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
       <TopBar>
-        <form action={logoutAction}>
-          <LogoutButton />
-        </form>
+        <AccountActions />
       </TopBar>
 
       <main className="flex-1 px-4 py-8 sm:px-6 sm:py-14">
@@ -60,25 +60,45 @@ async function Dashboard() {
             </dl>
           </section>
 
-          {counts ? (
-            <section aria-labelledby="users-heading" className="mt-6 rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-              <h2 id="users-heading" className="font-heading text-xl font-semibold">
-                Users
-              </h2>
-              <p className="mt-2 text-muted">
-                {counts.PENDING === 0
-                  ? "No sign-up requests are waiting."
-                  : `${counts.PENDING} sign-up ${counts.PENDING === 1 ? "request is" : "requests are"} waiting for approval.`}{" "}
-                {counts.ACTIVE} active {counts.ACTIVE === 1 ? "account" : "accounts"}.
-              </p>
-              <Link
+          <div className="mt-6 flex flex-col gap-6">
+            {counts ? (
+              <DashboardCard
+                id="users-heading"
+                title="Users"
                 href="/admin/users"
-                className="mt-5 inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                Manage users
-              </Link>
-            </section>
-          ) : null}
+                action="Manage users"
+                text={`${
+                  counts.PENDING === 0
+                    ? "No sign-up requests are waiting."
+                    : `${counts.PENDING} sign-up ${counts.PENDING === 1 ? "request is" : "requests are"} waiting for approval.`
+                } ${counts.ACTIVE} active ${counts.ACTIVE === 1 ? "account" : "accounts"}.`}
+              />
+            ) : null}
+            {user.role === "ADMIN" ? (
+              <>
+                <DashboardCard id="classes-heading" title="Classes" href="/admin/classes" action="Manage classes" text={`${school.classes} active ${school.classes === 1 ? "class" : "classes"}.`} />
+                <DashboardCard id="students-heading" title="Students" href="/admin/students" action="Manage students" text={`${school.students} ${school.students === 1 ? "student" : "students"} at the school.`} />
+              </>
+            ) : null}
+            {user.role === "TEACHER" ? (
+              <DashboardCard
+                id="classes-heading"
+                title="My classes"
+                href="/teacher/classes"
+                action="Open my classes"
+                text={school.classes === 0 ? "You are not assigned to a class yet." : `You teach ${school.classes} ${school.classes === 1 ? "class" : "classes"} with ${school.students} ${school.students === 1 ? "student" : "students"}.`}
+              />
+            ) : null}
+            {user.role === "PARENT" ? (
+              <DashboardCard
+                id="children-heading"
+                title="My children"
+                href="/parent/children"
+                action="Open my children"
+                text={school.students === 0 ? "No child is linked to your account yet." : `${school.students} ${school.students === 1 ? "child is" : "children are"} linked to your account.`}
+              />
+            ) : null}
+          </div>
         </div>
       </main>
 
@@ -86,6 +106,23 @@ async function Dashboard() {
         <DataCredit />
       </footer>
     </div>
+  );
+}
+
+function DashboardCard({ id, title, text, href, action }: { id: string; title: string; text: string; href: string; action: string }) {
+  return (
+    <section aria-labelledby={id} className="rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+      <h2 id={id} className="font-heading text-xl font-semibold">
+        {title}
+      </h2>
+      <p className="mt-2 text-muted">{text}</p>
+      <Link
+        href={href}
+        className="mt-5 inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {action}
+      </Link>
+    </section>
   );
 }
 
