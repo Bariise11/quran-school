@@ -93,6 +93,17 @@ enum ApprovalStatus {
   @@map("approval_status")
 }
 
+// Why a plan item is in the plan. A fixed list: the AI can not write free text into a plan.
+enum PlanReason {
+  NEXT_NEW
+  REPEAT_WEAK
+  REVISE_OVERDUE
+  REVISE_RECENT
+  FIX_MISTAKES
+
+  @@map("plan_reason")
+}
+
 enum AgentAction {
   GENERATE_PLAN
   DRAFT_MESSAGE
@@ -101,6 +112,7 @@ enum AgentAction {
 }
 
 enum AgentLogStatus {
+  RUNNING
   SUCCESS
   FAILED
 
@@ -307,7 +319,7 @@ model SchoolSettings {
   id                    Int      @id @default(1)
   schoolName            String?  @map("school_name")
   currency              String   @default("USD")
-  timezone              String   @default("UTC")
+  timezone              String   @default("Africa/Nairobi")
   // ISO weekday numbers: 1 = Monday ... 7 = Sunday. Default: Saturday to Wednesday.
   weekStartDay          Int      @default(6) @map("week_start_day")
   schoolDays            Int[]    @default([6, 7, 1, 2, 3]) @map("school_days")
@@ -397,27 +409,44 @@ model Attendance {
 
 // ---------- AI drafts that need teacher approval ----------
 
+// A weekly plan drafted by the AI. It has no effect until a teacher approves it.
 model Plan {
   id          Int            @id @default(autoincrement())
   studentId   Int            @map("student_id")
-  surahNumber Int            @map("surah_number")
-  startAyah   Int            @map("start_ayah")
-  endAyah     Int            @map("end_ayah")
-  lessonType  LessonType     @map("lesson_type")
-  reason      String
+  // The first day of the school week this plan is for (a Saturday by default).
+  weekStart   DateTime       @map("week_start") @db.Date
   status      ApprovalStatus @default(PENDING)
+  // True once a teacher changed or removed an item.
+  edited      Boolean        @default(false)
   decidedById Int?           @map("decided_by")
   decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   student   Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   decidedBy User?      @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+  items     PlanItem[]
   agentLogs AgentLog[]
 
   @@index([studentId])
   @@index([status])
   @@index([decidedById])
   @@map("plans")
+}
+
+model PlanItem {
+  id          Int        @id @default(autoincrement())
+  planId      Int        @map("plan_id")
+  planDate    DateTime   @map("plan_date") @db.Date
+  lessonType  LessonType @map("lesson_type")
+  surahNumber Int        @map("surah_number")
+  startAyah   Int        @map("start_ayah")
+  endAyah     Int        @map("end_ayah")
+  reason      PlanReason
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@map("plan_items")
 }
 
 model Message {
@@ -448,6 +477,9 @@ model AgentLog {
   action        AgentAction
   inputSummary  String         @map("input_summary")
   outputSummary String         @map("output_summary")
+  inputTokens   Int?           @map("input_tokens")
+  outputTokens  Int?           @map("output_tokens")
+  durationMs    Int?           @map("duration_ms")
   planId        Int?           @map("plan_id")
   messageId     Int?           @map("message_id")
   model         String

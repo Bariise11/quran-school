@@ -24,6 +24,9 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 export const formatDate = (date: Date) => dateFormat.format(date);
 
+const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+export const formatDay = (date: Date) => dayFormat.format(date);
+
 const badge = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
 export function Badge({ tone = "plain", children }: { tone?: "plain" | "green" | "grey"; children: ReactNode }) {
   const style = {

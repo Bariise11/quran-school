@@ -1,0 +1,126 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AgentConfig } from "@/lib/agent/config";
+import { draftWeeklyPlan } from "@/lib/agent/run";
+import { prisma } from "@/lib/prisma";
+import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
+import { fakeApi, message, planItem, toolUse } from "./helpers/fake-api";
+import { seedMiniReference } from "./helpers/quran";
+
+// WHAT THE AGENT SEES. Everything sent to the API during a run is collected and
+// searched. The student, the parent, the teacher and the class have distinctive
+// names, emails, phone numbers and notes; none of them may appear.
+// (Rule: docs/plan.md section 4: only IDs, numbers and fixed categories.)
+
+const NOW = new Date("2026-06-30T10:00:00.000Z");
+const CONFIG: AgentConfig = { apiKey: "test-key", model: "test-model", maxRunsPerDay: 30 };
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+const SECRETS = {
+  studentName: "Zaynabzzq Quillfeather",
+  firstName: "Zaynabzzq",
+  parentName: "Hamdanzzq Quillfeather",
+  parentEmail: "hamdanzzq.parent@private-mail.example",
+  parentPhone: "+254700123987",
+  teacherName: "Ustadhzzq Brightwater",
+  teacherEmail: "ustadhzzq@school-private.example",
+  className: "Secretclasszzq North",
+  leavingNote: "free text note zzq about the family",
+};
+
+const sent = { requests: [] as Anthropic.MessageCreateParamsNonStreaming[] };
+
+beforeAll(async () => {
+  await resetDatabase();
+  await seedMiniReference();
+  await prisma.schoolSettings.update({ where: { id: 1 }, data: { timezone: "UTC", schoolName: "Schoolzzq Academy" } });
+  const teacher = await createTestUser({ role: "TEACHER", fullName: SECRETS.teacherName, email: SECRETS.teacherEmail });
+  const parent = await createTestUser({ role: "PARENT", fullName: SECRETS.parentName, email: SECRETS.parentEmail });
+  await prisma.user.update({ where: { id: parent.id }, data: { phone: SECRETS.parentPhone } });
+  const cls = await prisma.class.create({ data: { name: SECRETS.className } });
+  await prisma.classTeacher.create({ data: { classId: cls.id, teacherId: teacher.id, role: "MAIN" } });
+  const student = await prisma.student.create({ data: { fullName: SECRETS.studentName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: cls.id, leftReason: SECRETS.leavingNote } });
+  await prisma.studentGuardian.create({ data: { studentId: student.id, parentId: parent.id, relationship: "MOTHER" } });
+  const lesson = await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-20"), surahNumber: 1, startAyah: 1, endAyah: 7, lessonType: "NEW", status: "PASSED" } });
+  await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-25"), surahNumber: 2, startAyah: 1, endAyah: 3, lessonType: "NEW", status: "WEAK" } });
+  await prisma.mistake.create({ data: { lessonId: lesson.id, ayahNumber: 3, mistakeType: "TAJWEED" } });
+  await prisma.attendance.createMany({
+    data: [
+      { studentId: student.id, date: day("2026-06-28"), status: "PRESENT" },
+      { studentId: student.id, date: day("2026-06-29"), status: "ABSENT" },
+    ],
+  });
+
+  // The agent looks at everything it can, then hands in a plan.
+  const api = fakeApi([
+    message([toolUse("get_progress"), toolUse("get_recent_lessons"), toolUse("get_mistakes"), toolUse("get_attendance"), toolUse("get_week")]),
+    message([toolUse("get_page_ranges", { from_page: 1, to_page: 3 })]),
+    message([toolUse("submit_plan", { items: [planItem(1, "NEW", 2, 1, 3, "REPEAT_WEAK")] })]),
+  ]);
+  const result = await draftWeeklyPlan(teacher, student.id, { now: NOW, client: api.client, config: CONFIG });
+  expect(result.ok).toBe(true);
+  sent.requests = api.requests;
+});
+afterAll(disconnect);
+
+const everything = () => JSON.stringify(sent.requests);
+
+describe("nothing identifying is sent to the API", () => {
+  it.each(Object.entries(SECRETS))("never sends the %s", (_name, secret) => {
+    expect(everything()).not.toContain(secret);
+  });
+
+  it("never sends the school name, an email address, a phone number or a date of birth", () => {
+    const all = everything();
+    expect(all).not.toContain("Schoolzzq");
+    expect(all).not.toMatch(/@/);
+    expect(all).not.toMatch(/\+?\d{9,}/); // no phone-like run of digits
+    expect(all).not.toMatch(/2015/); // the birth year
+    expect(all).not.toMatch(/\d{4}-\d{2}-\d{2}/); // no exact date at all
+  });
+
+  it("sends the student only as a number", () => {
+    expect(sent.requests[0].messages[0].content).toMatch(/^Plan the coming school week for student \d+\.$/);
+  });
+
+  it("every piece of data the agent receives is a number or a fixed category: no free text exists in it", () => {
+    const allowed = new Set(["NEW", "REVISION", "PASSED", "INCOMPLETE", "WEAK", "FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED", "NEXT_NEW", "REPEAT_WEAK", "REVISE_OVERDUE", "REVISE_RECENT", "FIX_MISTAKES"]);
+    const keys = new Set<string>();
+    const strings: string[] = [];
+    const walk = (value: unknown) => {
+      if (typeof value === "string") strings.push(value);
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") {
+        for (const [key, inner] of Object.entries(value)) {
+          keys.add(key);
+          walk(inner);
+        }
+      }
+    };
+    let toolResults = 0;
+    for (const request of sent.requests) {
+      for (const turn of request.messages) {
+        if (turn.role !== "user" || typeof turn.content === "string") continue;
+        for (const block of turn.content) {
+          if (block.type !== "tool_result") continue;
+          toolResults += 1;
+          walk(JSON.parse(block.content as string));
+        }
+      }
+    }
+    expect(toolResults).toBeGreaterThanOrEqual(6);
+    // Every string value is one of the fixed categories. A name, a note or a reason would show up here.
+    expect(strings.filter((s) => !allowed.has(s))).toEqual([]);
+    // And no field is called name, email, phone, note and so on.
+    expect([...keys].filter((k) => /name|email|phone|address|note|birth|class|school|fee|parent|teacher/i.test(k))).toEqual([]);
+  });
+
+  it("the age is a whole number of years, and times are 'days ago'", () => {
+    // What the agent read back from its tools (decoded, so quotes are not escaped).
+    const results = sent.requests.flatMap((r) => r.messages.flatMap((m) => (m.role === "user" && typeof m.content !== "string" ? m.content : []))).flatMap((b) => (b.type === "tool_result" ? [String(b.content)] : []));
+    const joined = results.join(" ");
+    expect(joined).toContain('"ageYears":11');
+    expect(joined).toContain('"daysAgo":5');
+    expect(joined).toContain('"startsInDays":4');
+  });
+});

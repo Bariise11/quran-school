@@ -6,6 +6,7 @@ import { dateField } from "./validation";
 export const MAX_BACKDATE_DAYS = 31; // a teacher can fill in the last month, not rewrite old history
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const NO_SURAH_THAT_LONG = "No surah has more than 286 ayahs.";
 export const LESSON_TYPES = ["NEW", "REVISION"] as const;
 export const LESSON_STATUSES = ["PASSED", "INCOMPLETE", "WEAK"] as const;
 export const ATTENDANCE_STATUSES = ["PRESENT", "LATE", "ABSENT", "EXCUSED"] as const;
@@ -26,13 +27,13 @@ export const recordingDate = (today: Date, emptyMessage: string) =>
     }
   });
 
-const wholeNumber = (empty: string, bad: string, max: number) =>
+export const wholeNumber = (empty: string, bad: string, max: number, tooBig: string = bad) =>
   z
     .string()
     .transform((value) => toAsciiDigits(value.trim()))
     .pipe(z.string().min(1, empty).regex(/^\d{1,3}$/, bad))
     .transform(Number)
-    .pipe(z.number().min(1, bad).max(max, bad));
+    .pipe(z.number().min(1, bad).max(max, tooBig));
 
 // "3, 7 12" becomes [3, 7, 12]. Empty means no mistakes of this kind.
 const ayahList = z.string().transform((value, ctx) => {
@@ -52,8 +53,8 @@ export function lessonSchema(today: Date) {
     .object({
       lessonDate: recordingDate(today, "Enter the lesson date."),
       surahNumber: wholeNumber("Choose a surah.", "Choose a surah.", 114),
-      startAyah: wholeNumber("Enter the first ayah.", "Enter the first ayah as a number.", 286),
-      endAyah: wholeNumber("Enter the last ayah.", "Enter the last ayah as a number.", 286),
+      startAyah: wholeNumber("Enter the first ayah.", "Enter the first ayah as a number.", 286, NO_SURAH_THAT_LONG),
+      endAyah: wholeNumber("Enter the last ayah.", "Enter the last ayah as a number.", 286, NO_SURAH_THAT_LONG),
       lessonType: z.enum(LESSON_TYPES, { error: "Choose New lesson or Revision." }),
       status: z.enum(LESSON_STATUSES, { error: "Choose the result." }),
       forgotten: ayahList,

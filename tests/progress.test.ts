@@ -20,7 +20,7 @@ const lesson = (over: Partial<ProgressLesson>): ProgressLesson => ({ lessonDate:
 
 describe("what counts as memorized", () => {
   it("an empty history has no progress", () => {
-    expect(computeProgress([], ayahs, TODAY, 14)).toEqual({ ayahsMemorized: 0, pagesMemorized: 0, juzMemorized: [], overduePages: [], lastLessonOn: null, lastRevisionOn: null });
+    expect(computeProgress([], ayahs, TODAY, 14)).toEqual({ ayahsMemorized: 0, pagesMemorized: 0, juzMemorized: [], overduePages: [], overdueAges: [], lastLessonOn: null, lastRevisionOn: null });
   });
 
   it("a passed new lesson memorizes its ayahs", () => {
@@ -77,6 +77,10 @@ describe("revision that is overdue", () => {
 
   it("a page not revised for the threshold number of days is overdue", () => {
     expect(computeProgress([memorizedPageOne], ayahs, TODAY, 14).overduePages).toEqual([1]);
+  });
+
+  it("says how many days each overdue page has waited", () => {
+    expect(computeProgress([memorizedPageOne], ayahs, TODAY, 14).overdueAges).toEqual([20]);
   });
 
   it("the threshold day itself is overdue, the day before is not", () => {
@@ -182,6 +186,11 @@ describe("lesson input rules", () => {
     ["a date that does not exist", { lessonDate: "2026-02-30" }, "lessonDate"],
   ])("refuses %s", (_name, over, field) => {
     expect(errorsOf(over)).toContain(field);
+  });
+
+  it("says why an ayah number above 286 is refused, instead of calling it 'not a number'", () => {
+    const result = parse({ endAyah: "300" });
+    expect(!result.success && result.error.flatten().fieldErrors.endAyah).toEqual(["No surah has more than 286 ayahs."]);
   });
 
   it("accepts today and exactly 31 days ago", () => {

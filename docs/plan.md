@@ -1,6 +1,6 @@
 # Plan: database changes and build order
 
-> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4 are done.**
+> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4 and Day 6 are done (Day 6: the real API run is not tested yet).**
 > **Build order changed on 29 December 2026:** the AI agent (Days 6 and 7) is built right after Day 4 and
 > **before** ratings (Day 5). See section 5.
 > The deployment part of Day 1 is deferred until the user has bought hosting and a domain.
@@ -94,7 +94,18 @@ Lesson entries are checked by the database too (the last ayah must exist in its 
 its lesson), and a wrong lesson is **voided** (`lessons.voided_at`, `voided_by`), never deleted.
 
 **Plans, flags and messages (R4).**
-- `plans` (header) + `plan_items`: the approval fields and the approval consistency check stay on the header.
+- `plans` (header) + `plan_items` *(built on Day 6)*: the approval fields and the approval consistency check stay on the
+  header. A plan is for one student and one school week (`week_start`). Each item has a day, new or revision, a
+  surah and ayah range, and a **reason code from a fixed list** (not free text). Pages and juz are not stored: they
+  are read from `quran_ayahs`. The database allows one pending or approved plan per student and week.
+- **The agent (Day 6):** `src/lib/agent/`. It has six read-only tools (progress, recent lessons, mistakes,
+  attendance, the week, page ranges) and one tool to hand in a plan; every tool is fixed to one student. Our code
+  checks what it hands in (shape, real ayah data, the student's history, sane limits) and saves a **pending** draft;
+  it can retry after a refused plan up to 3 times. Limits: 8 API calls and 90 seconds per run, 30 runs per rolling
+  24 hours school-wide (`AGENT_MAX_RUNS_PER_DAY`), one running run per student. Every run is in `agent_logs`
+  (written before the call as RUNNING, so the limit holds when runs start together). Teachers of the student
+  review, edit, remove items, approve or reject; only a pending plan can change; approval records who and when.
+  Admins can read a plan but not start or decide one yet.
 - Flags: the **code** computes the numbers (days since last lesson, attendance rate, mistake counts,
   pages behind the plan). The agent decides which students to flag and why; the numbers it quotes are
   checked against the computed ones, so it cannot invent evidence.
@@ -164,7 +175,7 @@ with a report against `docs/requirements.md`. After every day the app is deploye
 | **2** (done 27 December 2026) | Public **sign-up**, the **approval queue**, admin **add, edit, suspend, remove** for users; audit entries; sessions revoked on suspend | a parent signs up, is approved, signs in; a suspended user is locked out at once |
 | **3** (done 28 December 2026, with a change-password page for every role) | Admin: **classes, students, parent-child links, teacher assignment**; the scoped-access helpers; an **authorization matrix test** (each role against each kind of record) | teacher sees only own classes, parent only own children, proven by tests |
 | **4** (done 29 December 2026) | Teacher: **attendance**, **lesson entry** (ayah range; pages and juz come from the reference table), **mistakes**, a lesson can be **voided**, **progress view** (computed from the lessons, see section 3) | a lesson updates pages and juz progress; a teacher sees only own classes, proven by tests |
-| **6** (built next, right after Day 4) | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, migration (b) (plans and plan items, flags, message changes, agent log columns), **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
+| **6** (done 29 December 2026; the one real API run is NOT yet tested) | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, migration (b) (plans and plan items, flags, message changes, agent log columns), **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
 | **7** (built after Day 6) | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
 | **5** (built after Days 6 and 7) | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; the ratings table (the rest of migration (b) is built with the agent, Day 6). The agent then also reads the rating numbers, and the privacy mapper test is extended to cover them | ratings saved and shown; check rules tested |
 | **8** | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
@@ -203,7 +214,10 @@ this order, never touching the core (R1 to R6, N1, and the agent's approval rule
 3. **Mushaf.** The 604-page Madani mushaf.
 4. **Language.** English screens; Arabic names allowed (stored and shown as typed).
 5. **Sign-up.** Parents and teachers sign up. Only the admin links children to parents.
-6. **AI.** Claude API, key created by the user and kept server-side only. Model chosen from current
+6. **AI.** Claude API, key created by the user and kept server-side only. *(Day 6: the default model is
+   `claude-haiku-4-5-20251001`, the cheapest in the model list available when it was built. The user asked for
+   Haiku 5.5; that ID could not be confirmed, so it is NOT set. Change it with `AGENT_MODEL` in `.env` after
+   checking the account's model list.)* Model chosen from current
    pricing (see the report, not fixed here). Monthly budget: **not decided yet**; the daily cost cap in
    the app will be a setting.
 7. **"Falling behind" thresholds.** No new lesson for 7 days; attendance under 75% over 4 weeks;

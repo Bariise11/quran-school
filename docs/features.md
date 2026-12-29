@@ -65,7 +65,11 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Teacher lessons: surah and ayah range, new or revision, result (passed, incomplete, weak), mistakes by ayah and type; the form starts where the last new lesson ended; the database refuses an ayah that does not exist | BUILT |
 | A wrong lesson is voided (kept in the history, marked, no longer counted); nothing is deleted | BUILT |
 | Progress view for teachers and administrators: pages and juz memorized, pages needing revision, last lesson, attendance rate, recent lessons with their mistakes; computed from the lessons, nothing invented | BUILT |
-| Automated tests (861) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| AI weekly plan (Day 6): a teacher asks for a draft for one student; the agent reads only numbers through six read-only tools and hands in a plan; our code checks it against the real ayah table and the student's history and saves it as a PENDING draft (fixed reason codes, no free text) | BUILT, fake API only |
+| Plan review: the student's teachers see the draft with pages and juz, change or remove items (same ayah checks), approve or reject; approval records who and when; only a pending plan can change; one open plan per student and week | BUILT |
+| Agent safety and limits: no names or free text reach the API (tested by searching everything sent); no tool can approve, send, edit people or delete; 8 calls, 90 seconds and 3 refused plans per run; 30 runs per rolling 24 hours (`AGENT_MAX_RUNS_PER_DAY`); every run logged with status, model, tokens and time; API errors, timeouts and bad output save nothing | BUILT |
+| School time zone Africa/Nairobi | BUILT |
+| Automated tests (1,021) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -109,7 +113,7 @@ it again); the attendance form starts everyone as Present until the teacher save
 recent lessons; the teacher's class page shows today's marks but no class-wide progress table; an administrator can read
 the records but not enter them; parents do not see lessons yet (Day 8). Tested in headless Edge only.
 
-### R4. AI agent (the core) — TODO
+### R4. AI agent (the core) — PARTLY BUILT (weekly plans: Day 6; flags and parent messages: Day 7)
 - **Plans** each student's new memorization and revision for the coming week, using their real
   history (progress, mistakes, attendance, ratings).
 - **Flags** students who are falling behind (behind on memorization, revision overdue, low
@@ -124,6 +128,14 @@ the records but not enter them; parents do not see lessons yet (Day 8). Tested i
   input and output (IDs and numbers only), result, errors, and the size of the request.
 - **Limits:** a cap on students per run, on cost per day and on time per call; the API key is
   server-side only.
+
+**Built on Day 6 (weekly plans):** see `docs/plan.md` section 3. **NOT tested: a real call to the Claude API.** Everything
+was tested with a fake API; `npm run agent:try` does one real run on a made-up student in the test database once a real
+`ANTHROPIC_API_KEY` is in `.env`. The default model is `claude-haiku-4-5-20251001`; Haiku 5.5 was asked for but its ID could
+not be confirmed, so it is not set (`AGENT_MODEL` changes it). **Known limits:** a plan is for one student at a time (no
+whole-class run); the agent does not read ratings yet (Day 5); admins can read a plan but not start or decide one; a teacher
+can edit and remove plan items but not add one; the plan is not shown to parents yet (Day 8); the run limit is school-wide, not
+per teacher; a run takes several seconds and the page waits for it (up to 90 seconds); flags and parent messages are Day 7.
 
 ### R5. Parent portal — TODO
 - Parents see only their linked children: attendance, memorization progress (pages and juz), the

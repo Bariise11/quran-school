@@ -10,9 +10,11 @@
     "test": "vitest run",
     "db:seed": "tsx prisma/seed.ts",
     "quran:fetch-second": "tsx prisma/fetch-second-source.ts",
-    "quran:import": "tsx prisma/import-quran.ts"
+    "quran:import": "tsx prisma/import-quran.ts",
+    "agent:try": "tsx prisma/agent-try.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",

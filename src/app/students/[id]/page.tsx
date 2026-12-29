@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
 import { getStudentFor } from "@/lib/school/access";
+import { listPlansFor } from "@/lib/school/plans";
 import { getStudentRecords } from "@/lib/school/records";
 import { parseId } from "@/lib/school/validation";
 import { AppShell, Card, linkQuiet } from "../../_components/app-shell";
 import { Notice } from "../../_components/form-ui";
 import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, formatDate } from "../../_components/page-bits";
 import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { PlanCard } from "./plan-card";
 import { ProgressView } from "./progress-view";
 
 export const metadata: Metadata = { title: "Student" };
@@ -36,6 +38,7 @@ async function StudentProfile({ params, searchParams }: Props) {
   // Lessons, mistakes and attendance: teachers (own students) and administrators only.
   // A parent gets nothing here; the parent view comes later.
   const records = await getStudentRecords(user, studentId);
+  const plans = user.role === "TEACHER" ? await listPlansFor(user, studentId) : null;
   const { done: doneKey } = await searchParams;
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
@@ -74,6 +77,8 @@ async function StudentProfile({ params, searchParams }: Props) {
             </div>
           ) : null}
         </Card>
+
+        {plans ? <PlanCard studentId={student.id} plans={plans} /> : null}
 
         {records ? <ProgressView records={records} canEdit={user.role === "TEACHER"} studentId={student.id} /> : null}
 

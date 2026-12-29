@@ -19,7 +19,7 @@ import { parseId } from "./validation";
 
 export type TeacherResult<T extends object = object> = AdminResult<T>;
 
-async function runAsTeacher<T extends object>(actorId: number, work: (tx: Tx, teacher: Who) => Promise<T>): Promise<TeacherResult<T>> {
+export async function runAsTeacher<T extends object>(actorId: number, work: (tx: Tx, teacher: Who) => Promise<T>): Promise<TeacherResult<T>> {
   try {
     const value = await prisma.$transaction(async (tx) => {
       const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, status: true } });
@@ -33,7 +33,7 @@ async function runAsTeacher<T extends object>(actorId: number, work: (tx: Tx, te
   }
 }
 
-const notFound = (what: string) => new Refused("not_found", `This ${what} does not exist, or it is not one of yours.`);
+export const notFound = (what: string) => new Refused("not_found", `This ${what} does not exist, or it is not one of yours.`);
 
 // ---------- attendance ----------
 

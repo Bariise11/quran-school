@@ -16,6 +16,11 @@ export const SCHOOL_DONE = {
   lessonSaved: "The lesson was saved.",
   lessonVoided: "The lesson was voided. It stays in the history but no longer counts.",
   attendanceSaved: "The attendance was saved.",
+  planDrafted: "The AI drafted a plan. Review it below: it has no effect until you approve it.",
+  planEdited: "The plan item was changed.",
+  planItemRemoved: "The plan item was removed.",
+  planApproved: "The plan was approved.",
+  planRejected: "The plan was rejected. You can draft a new one.",
 } as const;
 
 export type SchoolDoneKey = keyof typeof SCHOOL_DONE;

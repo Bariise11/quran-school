@@ -23,13 +23,16 @@ export type Progress = {
   pagesMemorized: number;
   juzMemorized: number[]; // the juz numbers that are completely memorized
   overduePages: number[]; // memorized pages that need revising, oldest first
+  overdueAges: number[]; // for each of those pages, the days since it was last revised
   lastLessonOn: Date | null; // any lesson, whatever its result
   lastRevisionOn: Date | null; // any revision lesson, whatever its result
 };
 
 const key = (surah: number, ayah: number) => surah * 1000 + ayah;
 
-export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today: Date, overdueDays: number): Progress {
+// Reads the lessons once: which ayahs are memorized (as surah * 1000 + ayah), when each
+// ayah was last passed, and the dates of the last lesson and the last revision.
+export function scanLessons(lessons: ProgressLesson[]) {
   const memorizedAyahs = new Set<number>();
   const revisedOn = new Map<number, number>(); // ayah -> day (ms) of the latest passed lesson
   let lastLessonOn: Date | null = null;
@@ -45,6 +48,13 @@ export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today:
       revisedOn.set(id, Math.max(revisedOn.get(id) ?? 0, lesson.lessonDate.getTime()));
     }
   }
+  return { memorizedAyahs, revisedOn, lastLessonOn, lastRevisionOn };
+}
+
+export const ayahKey = key;
+
+export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today: Date, overdueDays: number): Progress {
+  const { memorizedAyahs, revisedOn, lastLessonOn, lastRevisionOn } = scanLessons(lessons);
 
   type Group = { total: number; memorized: number; oldestRevision: number };
   const pages = new Map<number, Group>();
@@ -68,10 +78,9 @@ export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today:
 
   const complete = (groups: Map<number, Group>) => [...groups].filter(([, g]) => g.total > 0 && g.memorized === g.total);
   const memorizedPages = complete(pages);
-  const overduePages = memorizedPages
+  const overdue = memorizedPages
     .filter(([, g]) => daysBetween(today, new Date(g.oldestRevision)) >= overdueDays)
-    .sort((a, b) => a[1].oldestRevision - b[1].oldestRevision || a[0] - b[0])
-    .map(([page]) => page);
+    .sort((a, b) => a[1].oldestRevision - b[1].oldestRevision || a[0] - b[0]);
 
   return {
     ayahsMemorized: memorizedAyahs.size,
@@ -79,7 +88,8 @@ export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today:
     juzMemorized: complete(juz)
       .map(([number]) => number)
       .sort((a, b) => a - b),
-    overduePages,
+    overduePages: overdue.map(([page]) => page),
+    overdueAges: overdue.map(([, g]) => daysBetween(today, new Date(g.oldestRevision))),
     lastLessonOn,
     lastRevisionOn,
   };

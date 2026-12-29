@@ -39,6 +39,13 @@
 >   it is computed from the lessons (`src/lib/school/progress.ts`, see `docs/plan.md` section 3). Attendance has one row
 >   per student per day (`@@unique([studentId, date])`). Lesson, attendance and void changes write `audit_logs` rows with
 >   ids, dates and numbers only.
+> - **Weekly plans and the agent (Day 6, migrations `20261229120000` to `20261229120200`):** `plans` is now a header
+>   (student, `week_start`, status, `edited`, who decided and when); the old one-row-per-range columns are gone (the table
+>   was empty, and the migration refuses to run if it is not). `plan_items` holds the lessons of a plan (day, new or
+>   revision, surah, ayah range, `reason` from the fixed list `plan_reason`); a trigger refuses an end ayah beyond its
+>   surah. A partial unique index allows one PENDING or APPROVED plan per student and week. `agent_logs` gets
+>   `input_tokens`, `output_tokens`, `duration_ms` and the status `RUNNING` (one running row per student at most).
+>   `school_settings.timezone` is now `Africa/Nairobi`. Approvals, edits and drafts write `audit_logs` rows with ids only.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

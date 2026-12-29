@@ -18,7 +18,7 @@ async function build() {
   await resetDatabase();
   await seedMiniReference();
   // The settings row is not emptied by the reset, so put back the value a test may change.
-  await prisma.schoolSettings.update({ where: { id: 1 }, data: { revisionOverdueDays: 14 } });
+  await prisma.schoolSettings.update({ where: { id: 1 }, data: { revisionOverdueDays: 14, timezone: "UTC" } });
   const user = (role: Role, name: string, status: UserStatus = "ACTIVE") => createTestUser({ role, status, fullName: name, email: `${name}@example.invalid` });
   const admin = await user("ADMIN", "admin");
   const t1 = await user("TEACHER", "t1");

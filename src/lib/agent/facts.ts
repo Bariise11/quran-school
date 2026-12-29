@@ -1,0 +1,125 @@
+import type { LessonStatus, LessonType, MistakeType } from "@/generated/prisma/enums";
+import { prisma } from "@/lib/prisma";
+import { daysBetween, schoolToday } from "@/lib/school/dates";
+import { ayahId, planWeek, type QuranTable } from "@/lib/school/plan-rules";
+import { loadQuranTable } from "@/lib/school/quran-table";
+import { computeProgress, scanLessons, summarizeAttendance, type Progress } from "@/lib/school/progress";
+
+// THE PRIVACY MAPPER. This is the only code that builds what the AI agent can see
+// (docs/plan.md, section 4). Everything it returns is an ID, a number or a fixed
+// category. It never contains a name, an email, a phone number, an address, an
+// exact date (dates are "days ago"; the age is whole years), a class name, fee
+// data, or any free-text note. A note, a reason or a name is simply never read here.
+// tests/agent-privacy.test.ts checks this by searching everything sent to the API.
+
+export type Facts = {
+  studentId: number;
+  ageYears: number;
+  week: { startsInDays: number; slots: { slot: number; weekday: number }[] }; // weekday: 1 = Monday ... 7 = Sunday
+  progress: {
+    pagesMemorized: number;
+    ayahsMemorized: number;
+    juzMemorized: number[];
+    lastLessonDaysAgo: number | null;
+    lastRevisionDaysAgo: number | null;
+    overdueRevisionAfterDays: number;
+    overduePages: { page: number; daysSinceRevised: number }[];
+    nextNewLesson: { surah: number; ayah: number; page: number } | null;
+    unfinished: { daysAgo: number; status: LessonStatus; surah: number; startAyah: number; endAyah: number; firstPage: number; lastPage: number }[];
+  };
+  pace: { newLessonsLast4Weeks: number; newAyahsPassedLast4Weeks: number; newPagesTouchedLast4Weeks: number };
+  recentLessons: { daysAgo: number; type: LessonType; status: LessonStatus; surah: number; startAyah: number; endAyah: number; firstPage: number; lastPage: number; mistakes: Partial<Record<MistakeType, number>> }[];
+  mistakes: { weeks: number; byType: Partial<Record<MistakeType, number>>; topPages: { page: number; count: number }[] };
+  attendance: { weeks: number; present: number; late: number; absent: number; excused: number; recorded: number; ratePercent: number | null };
+};
+
+const RECENT_LESSONS = 10;
+const MISTAKE_WEEKS = 8;
+const TOP_PAGES = 10;
+const MAX_OVERDUE_SHOWN = 30;
+
+export type LoadedFacts = { facts: Facts; table: QuranTable; memorized: Set<number>; week: ReturnType<typeof planWeek>; progress: Progress };
+
+// Returns null when the student has no lesson at all: the agent plans from history,
+// and there is nothing to plan from.
+export async function loadFacts(studentId: number, now: Date): Promise<LoadedFacts | null> {
+  const today = await schoolToday(now);
+  const [student, settings, table, lessons] = await Promise.all([
+    prisma.student.findUnique({ where: { id: studentId }, select: { dateOfBirth: true } }),
+    prisma.schoolSettings.findUniqueOrThrow({ where: { id: 1 }, select: { weekStartDay: true, schoolDays: true, revisionOverdueDays: true, attendanceWindowWeeks: true } }),
+    loadQuranTable(),
+    prisma.lesson.findMany({
+      where: { studentId, voidedAt: null },
+      select: { lessonDate: true, surahNumber: true, startAyah: true, endAyah: true, lessonType: true, status: true, mistakes: { select: { ayahNumber: true, mistakeType: true } } },
+      orderBy: [{ lessonDate: "desc" }, { id: "desc" }],
+    }),
+  ]);
+  if (!student || lessons.length === 0) return null;
+
+  const ayahs = [...table.ayahs].map(([id, info]) => ({ surahNumber: Math.floor(id / 1000), ayahNumber: id % 1000, page: info.page, juz: info.juz }));
+  const progress = computeProgress(lessons, ayahs, today, settings.revisionOverdueDays);
+  const { memorizedAyahs } = scanLessons(lessons);
+  const pageOf = (surah: number, ayah: number) => table.ayahs.get(ayahId(surah, ayah))?.page ?? 0;
+  const ago = (date: Date) => daysBetween(today, date);
+
+  // Where the next new lesson starts: right after the end of the latest passed new lesson.
+  const lastPassedNew = lessons.find((l) => l.lessonType === "NEW" && l.status === "PASSED");
+  let nextNewLesson: Facts["progress"]["nextNewLesson"] = null;
+  if (lastPassedNew) {
+    const count = table.ayahCounts.get(lastPassedNew.surahNumber) ?? 0;
+    const next = lastPassedNew.endAyah < count ? { surah: lastPassedNew.surahNumber, ayah: lastPassedNew.endAyah + 1 } : lastPassedNew.surahNumber < 114 ? { surah: lastPassedNew.surahNumber + 1, ayah: 1 } : null;
+    if (next) nextNewLesson = { ...next, page: pageOf(next.surah, next.ayah) };
+  }
+
+  // New lessons that were weak or incomplete and are still not memorized.
+  const unfinished = lessons
+    .filter((l) => l.lessonType === "NEW" && l.status !== "PASSED")
+    .filter((l) => Array.from({ length: l.endAyah - l.startAyah + 1 }, (_, i) => ayahId(l.surahNumber, l.startAyah + i)).some((id) => !memorizedAyahs.has(id)))
+    .slice(0, 5)
+    .map((l) => ({ daysAgo: ago(l.lessonDate), status: l.status, surah: l.surahNumber, startAyah: l.startAyah, endAyah: l.endAyah, firstPage: pageOf(l.surahNumber, l.startAyah), lastPage: pageOf(l.surahNumber, l.endAyah) }));
+
+  const lastFourWeeks = lessons.filter((l) => ago(l.lessonDate) < 28);
+  const passedNew = lastFourWeeks.filter((l) => l.lessonType === "NEW" && l.status === "PASSED");
+  const pagesTouched = new Set(passedNew.flatMap((l) => [pageOf(l.surahNumber, l.startAyah), pageOf(l.surahNumber, l.endAyah)]));
+
+  // Mistakes of the last weeks, counted by type and by page. Only the ayah number and the type are read.
+  const byType: Facts["mistakes"]["byType"] = {};
+  const byPage = new Map<number, number>();
+  for (const lesson of lessons.filter((l) => ago(l.lessonDate) < MISTAKE_WEEKS * 7)) {
+    for (const mistake of lesson.mistakes) {
+      byType[mistake.mistakeType] = (byType[mistake.mistakeType] ?? 0) + 1;
+      const page = pageOf(lesson.surahNumber, mistake.ayahNumber);
+      byPage.set(page, (byPage.get(page) ?? 0) + 1);
+    }
+  }
+
+  const attendanceRows = await prisma.attendance.findMany({ where: { studentId }, select: { date: true, status: true } });
+  const attendance = summarizeAttendance(attendanceRows, today, settings.attendanceWindowWeeks);
+  const week = planWeek(today, settings.weekStartDay, settings.schoolDays);
+
+  const facts: Facts = {
+    studentId,
+    ageYears: Math.floor(daysBetween(today, student.dateOfBirth) / 365.25),
+    week: { startsInDays: daysBetween(week.weekStart, today), slots: week.days.map((d) => ({ slot: d.slot, weekday: d.weekday })) },
+    progress: {
+      pagesMemorized: progress.pagesMemorized,
+      ayahsMemorized: progress.ayahsMemorized,
+      juzMemorized: progress.juzMemorized,
+      lastLessonDaysAgo: progress.lastLessonOn ? ago(progress.lastLessonOn) : null,
+      lastRevisionDaysAgo: progress.lastRevisionOn ? ago(progress.lastRevisionOn) : null,
+      overdueRevisionAfterDays: settings.revisionOverdueDays,
+      overduePages: progress.overduePages.slice(0, MAX_OVERDUE_SHOWN).map((page, i) => ({ page, daysSinceRevised: progress.overdueAges[i] })),
+      nextNewLesson,
+      unfinished,
+    },
+    pace: { newLessonsLast4Weeks: lastFourWeeks.filter((l) => l.lessonType === "NEW").length, newAyahsPassedLast4Weeks: passedNew.reduce((sum, l) => sum + (l.endAyah - l.startAyah + 1), 0), newPagesTouchedLast4Weeks: pagesTouched.size },
+    recentLessons: lessons.slice(0, RECENT_LESSONS).map((l) => {
+      const counts: Partial<Record<MistakeType, number>> = {};
+      for (const m of l.mistakes) counts[m.mistakeType] = (counts[m.mistakeType] ?? 0) + 1;
+      return { daysAgo: ago(l.lessonDate), type: l.lessonType, status: l.status, surah: l.surahNumber, startAyah: l.startAyah, endAyah: l.endAyah, firstPage: pageOf(l.surahNumber, l.startAyah), lastPage: pageOf(l.surahNumber, l.endAyah), mistakes: counts };
+    }),
+    mistakes: { weeks: MISTAKE_WEEKS, byType, topPages: [...byPage].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, TOP_PAGES).map(([page, count]) => ({ page, count })) },
+    attendance: { weeks: settings.attendanceWindowWeeks, present: attendance.present, late: attendance.late, absent: attendance.absent, excused: attendance.excused, recorded: attendance.recorded, ratePercent: attendance.ratePercent },
+  };
+  return { facts, table, memorized: memorizedAyahs, week, progress };
+}
