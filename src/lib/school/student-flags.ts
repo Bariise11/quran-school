@@ -47,6 +47,7 @@ export const FLAG_TITLE: Record<FlagKind, string> = {
   REVISION_OVERDUE: "Revision overdue",
   REPEATED_MISTAKES: "Repeated mistakes",
   BEHIND_PLAN: "Behind the weekly plan",
+  DROPPING_PERFORMANCE: "Performance is dropping",
 };
 
 export function describeFlag(kind: FlagKind, evidence: unknown): string {
@@ -62,5 +63,7 @@ export function describeFlag(kind: FlagKind, evidence: unknown): string {
       return `The same mistake on ${e.repeatedAyahs} ayahs in different lessons within ${e.weeks} weeks (${e.mistakesInWeeks} mistakes in all).`;
     case "BEHIND_PLAN":
       return `Only ${e.lessonsHeld} of ${e.plannedLessonsDue} lessons of the approved plan that were due have been held.`;
+    case "DROPPING_PERFORMANCE":
+      return `The average performance rating fell from ${e.earlierAverage} to ${e.recentAverage} (${e.earlierRatings} ratings in the two weeks before, ${e.recentRatings} in the last ${e.windowDays} days).`;
   }
 }

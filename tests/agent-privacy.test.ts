@@ -28,6 +28,8 @@ const SECRETS = {
   teacherEmail: "ustadhzzq@school-private.example",
   className: "Secretclasszzq North",
   leavingNote: "free text note zzq about the family",
+  privateRatingNote: "Privateratingnotezzq about family trouble",
+  sharedRatingNote: "Sharedratingnotezzq praised the work",
 };
 
 const sent = { requests: [] as Anthropic.MessageCreateParamsNonStreaming[] };
@@ -46,6 +48,13 @@ beforeAll(async () => {
   const lesson = await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-20"), surahNumber: 1, startAyah: 1, endAyah: 7, lessonType: "NEW", status: "PASSED" } });
   await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-25"), surahNumber: 2, startAyah: 1, endAyah: 3, lessonType: "NEW", status: "WEAK" } });
   await prisma.mistake.create({ data: { lessonId: lesson.id, ayahNumber: 3, mistakeType: "TAJWEED" } });
+  // Ratings, with notes (one private, one shared with the parents). The agent may read the numbers, never a note.
+  const rating = (periodStart: string, performance: number, note: string, shareWithParent: boolean) =>
+    prisma.studentEvaluation.create({ data: { studentId: student.id, authorId: teacher.id, period: "DAY", periodStart: day(periodStart), behaviorRating: 4, performanceRating: performance, note, shareWithParent } });
+  await rating("2026-06-10", 5, SECRETS.privateRatingNote, false);
+  await rating("2026-06-12", 5, SECRETS.sharedRatingNote, true);
+  await rating("2026-06-25", 3, SECRETS.privateRatingNote, false);
+  await rating("2026-06-27", 3, SECRETS.sharedRatingNote, true);
   await prisma.attendance.createMany({
     data: [
       { studentId: student.id, date: day("2026-06-28"), status: "PRESENT" },
@@ -55,7 +64,7 @@ beforeAll(async () => {
 
   // The agent looks at everything it can, then hands in a plan.
   const api = fakeApi([
-    message([toolUse("get_progress"), toolUse("get_recent_lessons"), toolUse("get_mistakes"), toolUse("get_attendance"), toolUse("get_week")]),
+    message([toolUse("get_progress"), toolUse("get_recent_lessons"), toolUse("get_mistakes"), toolUse("get_attendance"), toolUse("get_ratings"), toolUse("get_week")]),
     message([toolUse("get_page_ranges", { from_page: 1, to_page: 3 })]),
     message([toolUse("submit_plan", { items: [planItem(1, "NEW", 2, 1, 3, "REPEAT_WEAK")] })]),
   ]);
@@ -102,6 +111,11 @@ describe("nothing identifying is sent to the API", () => {
     expect(firstMessages.join(" ")).not.toContain(SECRETS.studentName);
   });
 
+  it("a note written with a rating, private or shared, never reaches the API, and no field of the ratings is a note", () => {
+    expect(everything()).not.toContain("ratingnotezzq");
+    expect(everything()).not.toMatch(/shareWithParent|share_with_parent|"note"/);
+  });
+
   it("the message is saved with the placeholders, never with a name", async () => {
     const saved = await prisma.message.findFirstOrThrow();
     expect(saved.body).toContain("{student_name}");
@@ -110,7 +124,7 @@ describe("nothing identifying is sent to the API", () => {
   });
 
   it("every piece of data the agent receives is a number or a fixed category: no free text exists in it", () => {
-    const allowed = new Set(["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN", "NEW", "REVISION", "PASSED", "INCOMPLETE", "WEAK", "FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED", "NEXT_NEW", "REPEAT_WEAK", "REVISE_OVERDUE", "REVISE_RECENT", "FIX_MISTAKES"]);
+    const allowed = new Set(["DAY", "WEEK", "DROPPING_PERFORMANCE", "NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN", "NEW", "REVISION", "PASSED", "INCOMPLETE", "WEAK", "FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED", "NEXT_NEW", "REPEAT_WEAK", "REVISE_OVERDUE", "REVISE_RECENT", "FIX_MISTAKES"]);
     const keys = new Set<string>();
     const strings: string[] = [];
     const walk = (value: unknown) => {
@@ -148,5 +162,9 @@ describe("nothing identifying is sent to the API", () => {
     expect(joined).toContain('"ageYears":11');
     expect(joined).toContain('"daysAgo":5');
     expect(joined).toContain('"startsInDays":4');
+    // The ratings arrive as numbers: averages and the latest entries (no note, no sharing choice).
+    expect(joined).toContain('"performanceAverage":4');
+    expect(joined).toContain('"behaviorAverage":4');
+    expect(joined).toMatch(/"latest":\[\{"daysAgo":3,"period":"DAY","behavior":4,"performance":3\}/);
   });
 });

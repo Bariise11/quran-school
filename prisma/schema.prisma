@@ -111,6 +111,7 @@ enum FlagKind {
   REVISION_OVERDUE
   REPEATED_MISTAKES
   BEHIND_PLAN
+  DROPPING_PERFORMANCE
 
   @@map("flag_kind")
 }
@@ -129,6 +130,14 @@ enum FlagStatus {
   DISMISSED
 
   @@map("flag_status")
+}
+
+// A rating covers one day, or one school week (stored as the week's first day).
+enum EvaluationPeriod {
+  DAY
+  WEEK
+
+  @@map("evaluation_period")
 }
 
 enum MessageKind {
@@ -173,15 +182,17 @@ model User {
   statusChangedBy User?  @relation("StatusChanges", fields: [statusChangedById], references: [id], onDelete: Restrict)
   statusChanges   User[] @relation("StatusChanges")
 
-  classLinks      ClassTeacher[]
-  guardianLinks   StudentGuardian[]
-  auditLogs       AuditLog[]
-  decidedPlans    Plan[]
-  decidedMessages Message[]
-  agentLogs       AgentLog[]
-  sessions        Session[]
-  voidedLessons   Lesson[]          @relation("VoidedLessons")
-  decidedFlags    StudentFlag[]     @relation("DecidedFlags")
+  classLinks         ClassTeacher[]
+  guardianLinks      StudentGuardian[]
+  auditLogs          AuditLog[]
+  decidedPlans       Plan[]
+  decidedMessages    Message[]
+  agentLogs          AgentLog[]
+  sessions           Session[]
+  voidedLessons      Lesson[]            @relation("VoidedLessons")
+  decidedFlags       StudentFlag[]       @relation("DecidedFlags")
+  evaluationsWritten StudentEvaluation[] @relation("EvaluationAuthor")
+  evaluationsVoided  StudentEvaluation[] @relation("EvaluationVoider")
 
   @@index([statusChangedById])
   @@index([status])
@@ -245,12 +256,13 @@ model Student {
   class     Class             @relation(fields: [classId], references: [id], onDelete: Restrict)
   guardians StudentGuardian[]
 
-  lessons    Lesson[]
-  attendance Attendance[]
-  plans      Plan[]
-  messages   Message[]
-  agentLogs  AgentLog[]
-  flags      StudentFlag[]
+  lessons     Lesson[]
+  attendance  Attendance[]
+  plans       Plan[]
+  messages    Message[]
+  agentLogs   AgentLog[]
+  flags       StudentFlag[]
+  evaluations StudentEvaluation[]
 
   @@index([classId])
   @@map("students")
@@ -536,6 +548,33 @@ model StudentFlag {
   @@index([decidedById])
   @@index([agentLogId])
   @@map("student_flags")
+}
+
+// A teacher's behavior and performance rating (1 to 5) of one student for a day or a week, with an
+// optional note. The note is private unless shareWithParent is true; the AI agent never reads it.
+model StudentEvaluation {
+  id                Int              @id @default(autoincrement())
+  studentId         Int              @map("student_id")
+  authorId          Int              @map("author_id")
+  period            EvaluationPeriod
+  periodStart       DateTime         @map("period_start") @db.Date
+  behaviorRating    Int              @map("behavior_rating") @db.SmallInt
+  performanceRating Int              @map("performance_rating") @db.SmallInt
+  note              String?
+  shareWithParent   Boolean          @default(false) @map("share_with_parent")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @default(now()) @map("updated_at") @db.Timestamptz(3)
+  voidedAt          DateTime?        @map("voided_at") @db.Timestamptz(3)
+  voidedById        Int?             @map("voided_by")
+
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author   User    @relation("EvaluationAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  voidedBy User?   @relation("EvaluationVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([studentId, periodStart])
+  @@index([authorId])
+  @@index([voidedById])
+  @@map("student_evaluations")
 }
 
 // ---------- Audit log of every agent action ----------

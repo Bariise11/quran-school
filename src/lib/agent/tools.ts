@@ -21,6 +21,7 @@ const DEFINITIONS: Anthropic.Tool[] = [
   { name: "get_mistakes", description: "Mistake counts by type and the pages with the most mistakes over the last 8 weeks.", input_schema: noInput },
   { name: "get_attendance", description: "Attendance counts and rate over the last weeks.", input_schema: noInput },
   { name: "get_week", description: "The school days (slots) of the week to plan, and the limits a plan must respect.", input_schema: noInput },
+  { name: "get_ratings", description: "The teachers' behavior and performance ratings (1 to 5) as numbers: averages over the last 28 days and the latest entries. There are no notes.", input_schema: noInput },
   {
     name: "get_flag_candidates",
     description: "The problems our code found for this student, each with its numbers and whether it passes the school's threshold (crossed). Only crossed problems may be flagged.",
@@ -69,10 +70,10 @@ const definition = (name: string) => {
 };
 
 // The tools of a weekly-plan run: six to read, one to hand in the plan.
-export const PLAN_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_week", "get_page_ranges", SUBMIT_PLAN].map(definition);
+export const PLAN_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_ratings", "get_week", "get_page_ranges", SUBMIT_PLAN].map(definition);
 // The read tools of the flag and message runs (they add their own hand-in tool).
-export const FLAG_CHECK_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_flag_candidates"].map(definition);
-export const MESSAGE_FACT_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_attendance", "get_flag_candidates"].map(definition);
+export const FLAG_CHECK_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_ratings", "get_flag_candidates"].map(definition);
+export const MESSAGE_FACT_TOOLS: Anthropic.Tool[] = ["get_progress", "get_recent_lessons", "get_attendance", "get_ratings", "get_flag_candidates"].map(definition);
 
 // ---------- the read-only tools ----------
 
@@ -105,6 +106,8 @@ export function runReadTool(name: string, input: unknown, loaded: LoadedFacts): 
       return { ok: true, content: json(facts.mistakes) };
     case "get_attendance":
       return { ok: true, content: json(facts.attendance) };
+    case "get_ratings":
+      return { ok: true, content: json(facts.ratings) };
     case "get_flag_candidates":
       return { ok: true, content: json(facts.flagCandidates) };
     case "get_week":

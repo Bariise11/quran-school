@@ -29,6 +29,9 @@ export const SCHOOL_DONE = {
   messageEdited: "The message was changed.",
   messageApproved: "The message was approved. The parents can now read it in the app.",
   messageRejected: "The message was rejected. Nothing was shown to the parents.",
+  ratingSaved: "The rating was saved.",
+  ratingUpdated: "The rating for this period already existed, so it was changed.",
+  ratingVoided: "The rating was voided. It no longer counts and the parents can not see it.",
 } as const;
 
 export type SchoolDoneKey = keyof typeof SCHOOL_DONE;

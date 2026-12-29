@@ -136,6 +136,43 @@ describe("flags: our code finds the problems, the agent chooses", () => {
     expect((await prisma.agentLog.findMany({ orderBy: { id: "desc" }, take: 1 }))[0]).toMatchObject({ status: "SUCCESS", outputSummary: "0 flags raised, 0 already open" });
   });
 
+  it("a fall in the performance ratings is flagged, with our averages as the evidence, and no note reaches the API", async () => {
+    const rating = (daysAgo: number, performance: number) =>
+      prisma.studentEvaluation.create({ data: { studentId: w.s1.id, authorId: w.teacher.id, period: "DAY", periodStart: new Date(day("2026-06-30").getTime() - daysAgo * 86_400_000), behaviorRating: 4, performanceRating: performance, note: "Secretratingnotezzq", shareWithParent: true } });
+    await rating(20, 5);
+    await rating(18, 5);
+    await rating(5, 3);
+    await rating(3, 3);
+    const { result, api } = await flagRun(goodFlagRun([{ kind: "DROPPING_PERFORMANCE", severity: "MEDIUM", quoted_number: 2 }]));
+    expect(result).toMatchObject({ ok: true, raised: 1 });
+    expect((await prisma.studentFlag.findFirstOrThrow({ where: { kind: "DROPPING_PERFORMANCE" } })).evidence).toEqual({ earlierAverage: 5, recentAverage: 3, earlierRatings: 2, recentRatings: 2, windowDays: 14, thresholdDrop: 1 });
+    expect(JSON.stringify(api.requests)).not.toContain("Secretratingnotezzq");
+    const offered = JSON.parse((api.requests[1].messages.at(-1)?.content as Anthropic.ToolResultBlockParam[])[0].content as string) as { kind: string; crossed: boolean; main: number }[];
+    expect(offered.find((c) => c.kind === "DROPPING_PERFORMANCE")).toMatchObject({ crossed: true, main: 2 });
+  });
+
+  it("a rating that was voided is not seen by the agent and starts no flag", async () => {
+    const voided = (daysAgo: number, performance: number) =>
+      prisma.studentEvaluation.create({ data: { studentId: w.s1.id, authorId: w.teacher.id, period: "DAY", periodStart: new Date(day("2026-06-30").getTime() - daysAgo * 86_400_000), behaviorRating: 1, performanceRating: performance, voidedAt: NOW, voidedById: w.teacher.id } });
+    await voided(20, 5);
+    await voided(18, 5);
+    await voided(5, 1);
+    await voided(3, 1);
+    const { api } = await flagRun([message([toolUse("get_ratings"), toolUse("get_flag_candidates")]), message([toolUse("submit_flags", { flags: [ALL_FIVE[0]] })])]);
+    const [ratings, candidates] = (api.requests[1].messages.at(-1)?.content as Anthropic.ToolResultBlockParam[]).map((a) => JSON.parse(a.content as string));
+    expect(ratings).toMatchObject({ count: 0, behaviorAverage: null, performanceAverage: null, latest: [] });
+    expect(candidates.find((c: { kind: string }) => c.kind === "DROPPING_PERFORMANCE")).toMatchObject({ crossed: false, main: null });
+  });
+
+  it("a wrong number for the fall in ratings is refused", async () => {
+    for (const [ago, perf] of [[20, 5], [18, 5], [5, 3], [3, 3]] as const) {
+      await prisma.studentEvaluation.create({ data: { studentId: w.s1.id, authorId: w.teacher.id, period: "DAY", periodStart: new Date(day("2026-06-30").getTime() - ago * 86_400_000), behaviorRating: 4, performanceRating: perf } });
+    }
+    const { result } = await flagRun([message([toolUse("submit_flags", { flags: [{ kind: "DROPPING_PERFORMANCE", severity: "LOW", quoted_number: 1.5 }] })])]);
+    expect(result).toMatchObject({ ok: false, reason: "bad_output" });
+    expect((await prisma.agentLog.findFirstOrThrow()).errorMessage).toMatch(/the number is 2, not 1\.5/);
+  });
+
   it("only the problems found by our code are offered, with the numbers and the thresholds", async () => {
     const { api } = await flagRun(goodFlagRun());
     const answer = (api.requests[1].messages.at(-1)?.content as Anthropic.ToolResultBlockParam[])[0];
@@ -146,12 +183,13 @@ describe("flags: our code finds the problems, the agent chooses", () => {
       ["REVISION_OVERDUE", true, 1],
       ["REPEATED_MISTAKES", true, 3],
       ["BEHIND_PLAN", true, 3],
+      ["DROPPING_PERFORMANCE", false, null], // no ratings were made for this student
     ]);
   });
 
   it("gives the flag agent its own tools only: nothing to plan, approve, send or edit", async () => {
     const { api } = await flagRun(goodFlagRun());
-    expect((api.requests[0].tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_flag_candidates", "submit_flags"]);
+    expect((api.requests[0].tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_ratings", "get_flag_candidates", "submit_flags"]);
   });
 
   describe("what it hands in is checked against our numbers", () => {
@@ -283,7 +321,7 @@ describe("parent message drafts", () => {
   it("tells the agent which kind of message to write, and gives it read tools only plus the hand-in", async () => {
     const { api } = await messageRun(goodMessageRun(), "ABSENCE");
     expect(api.requests[0].messages[0].content).toContain("absences");
-    expect((api.requests[0].tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_attendance", "get_flag_candidates", "submit_message"]);
+    expect((api.requests[0].tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_attendance", "get_ratings", "get_flag_candidates", "submit_message"]);
     expect(api.requests[0].system).toContain("{student_name}");
   });
 

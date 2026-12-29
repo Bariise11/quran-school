@@ -17,13 +17,13 @@ export type PlanRunResult = { ok: true; planId: number; logId: number | null } |
 
 const SYSTEM_PROMPT = `You plan one student's Quran memorization and revision for the coming school week. You never see names: the student is only a number.
 
-Use the read-only tools to look at the student's progress, recent lessons, mistakes, attendance and the week. Use get_page_ranges to choose exact ayah ranges. Then call submit_plan exactly once.
+Use the read-only tools to look at the student's progress, recent lessons, mistakes, attendance, ratings and the week. Use get_page_ranges to choose exact ayah ranges. Then call submit_plan exactly once.
 
 Rules for the plan:
 - Each item is one lesson on one school day (a slot). Respect the limits from get_week.
 - NEW items continue from the student's next new lesson, or repeat a new lesson that was weak or incomplete. Match the student's recent pace: do not plan much more new material than they passed in the last 4 weeks.
 - REVISION items only contain ayahs the student has already memorized. Put pages that are overdue for revision first, then pages with many mistakes, then recently memorized pages.
-- When attendance is low, plan less.
+- When attendance is low, or the ratings are low or falling, plan less.
 - Give every item the reason that fits it. You can not write notes or any other text in the plan.
 - Never write or quote Quran text. Use only numbers.
 - The plan is a draft. A teacher reviews, changes and approves it before it has any effect.

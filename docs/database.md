@@ -58,6 +58,12 @@
 >   (their own linked children only; approved plans and messages only). `package.json` now has `"engines": { "node": ">=22.12.0" }`,
 >   builds with `prisma generate && next build`, and lists `prisma` and `dotenv` as normal dependencies, so migrations can
 >   run in production (see `docs/deployment.md`).
+> - **Ratings (Day 5, migrations `20261230100000` and `20261230100100`):** `student_evaluations` (student, author,
+>   `period` DAY or WEEK, `period_start` (the day, or the week's first day), `behavior_rating` and `performance_rating`
+>   with check rules 1 to 5, an optional `note` (not empty, at most 1000 characters), `share_with_parent` false by default,
+>   `voided_at` and `voided_by` set together). A partial unique index allows one live entry per student, period, start date and
+>   author. `flag_kind` gets `DROPPING_PERFORMANCE`. Audit rows for ratings hold ids, the period, the sharing choice and
+>   whether there was a note: never the note.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

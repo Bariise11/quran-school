@@ -111,7 +111,7 @@ describe("a good run", () => {
     const first = api.requests[0];
     expect(first.model).toBe("test-model");
     expect(first.max_tokens).toBe(2000);
-    expect((first.tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_week", "get_page_ranges", "submit_plan"]);
+    expect((first.tools as Anthropic.Tool[]).map((t) => t.name)).toEqual(["get_progress", "get_recent_lessons", "get_mistakes", "get_attendance", "get_ratings", "get_week", "get_page_ranges", "submit_plan"]);
     expect(first.system).toContain("never see names");
   });
 

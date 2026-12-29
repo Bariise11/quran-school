@@ -128,6 +128,7 @@ describe("the sentences shown to the teacher come from the saved numbers", () =>
     expect(describeFlag("REVISION_OVERDUE", { overduePages: 1, oldestDaysSinceRevised: 29, thresholdDays: 14 })).toBe("1 memorized page needs revision; the oldest was last revised 29 days ago (the limit is 14).");
     expect(describeFlag("REVISION_OVERDUE", { overduePages: 3, oldestDaysSinceRevised: 29, thresholdDays: 14 })).toContain("3 memorized pages need revision");
     expect(describeFlag("REPEATED_MISTAKES", { repeatedAyahs: 3, mistakesInWeeks: 6, weeks: 8 })).toBe("The same mistake on 3 ayahs in different lessons within 8 weeks (6 mistakes in all).");
+    expect(describeFlag("DROPPING_PERFORMANCE", { earlierAverage: 4.4, recentAverage: 3.2, earlierRatings: 3, recentRatings: 2, windowDays: 14 })).toBe("The average performance rating fell from 4.4 to 3.2 (3 ratings in the two weeks before, 2 in the last 14 days).");
     expect(describeFlag("BEHIND_PLAN", { plannedLessonsDue: 3, lessonsHeld: 0 })).toBe("Only 0 of 3 lessons of the approved plan that were due have been held.");
   });
 });

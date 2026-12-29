@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { AttendanceStatus } from "@/generated/prisma/enums";
 import { PLAN_REASON_TEXT } from "@/lib/school/plan-rules";
-import type { AttendanceMonth, ChildProgress, MonthSummary, ParentPlan } from "@/lib/school/parent-view";
+import type { AttendanceMonth, ChildProgress, MonthSummary, ParentPlan, SharedEvaluation } from "@/lib/school/parent-view";
 import { Card, linkQuiet } from "../../_components/app-shell";
 import { Badge, formatDate, formatDay } from "../../_components/page-bits";
 
@@ -128,6 +128,30 @@ export function ParentPlansCard({ plans }: { plans: ParentPlan[] }) {
             </section>
           ))}
         </div>
+      )}
+    </Card>
+  );
+}
+
+// What the teacher chose to share: ratings (as numbers) and the note, newest first.
+export function ParentCommentsCard({ entries }: { entries: SharedEvaluation[] }) {
+  return (
+    <Card title="Teacher comments">
+      {entries.length === 0 ? (
+        <p className="text-muted">The teacher has not shared any comments yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {entries.map((entry) => (
+            <li key={entry.id} className="rounded-2xl border border-line p-4">
+              <p className="font-medium">{entry.period === "WEEK" ? `Week of ${formatDate(entry.periodStart)}` : formatDay(entry.periodStart)}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Badge>Behavior {entry.behaviorRating} of 5</Badge>
+                <Badge>Performance {entry.performanceRating} of 5</Badge>
+              </div>
+              {entry.note ? <p className="mt-2 text-sm break-words whitespace-pre-wrap">{entry.note}</p> : null}
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

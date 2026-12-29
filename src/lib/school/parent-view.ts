@@ -126,6 +126,23 @@ export async function getAttendanceMonths(user: Who, studentId: number, now: Dat
   });
 }
 
+// ---------- teacher comments (ratings the teacher chose to share) ----------
+
+export type SharedEvaluation = { id: number; period: "DAY" | "WEEK"; periodStart: Date; behaviorRating: number; performanceRating: number; note: string | null };
+
+// Entries the teacher ticked "share with the parents". A private entry, and a voided one, does not exist for
+// a parent. The author's name is not part of it.
+export async function listSharedEvaluationsFor(user: Who, studentId: number): Promise<SharedEvaluation[]> {
+  const child = await ownChild(user, studentId);
+  if (!child) return [];
+  return prisma.studentEvaluation.findMany({
+    where: { studentId, shareWithParent: true, voidedAt: null },
+    select: { id: true, period: true, periodStart: true, behaviorRating: true, performanceRating: true, note: true },
+    orderBy: [{ periodStart: "desc" }, { id: "desc" }],
+    take: 20,
+  });
+}
+
 // ---------- approved plans ----------
 
 export type ParentPlan = {

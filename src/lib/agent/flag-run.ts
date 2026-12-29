@@ -20,7 +20,7 @@ const SEVERITIES = ["LOW", "MEDIUM", "HIGH"] as const;
 
 const SYSTEM_PROMPT = `You review one student's records for signs of falling behind. You never see names: the student is only a number.
 
-Call get_flag_candidates first. It lists the problems our code found, each with its numbers and whether it passes the school's threshold (crossed). Look at the other tools for context (recent lessons, mistakes, attendance).
+Call get_flag_candidates first. It lists the problems our code found, each with its numbers and whether it passes the school's threshold (crossed). Look at the other tools for context (recent lessons, mistakes, attendance, ratings).
 
 Then call submit_flags exactly once:
 - Include only problems that are crossed. Leave out a crossed problem if the other records clearly explain it.

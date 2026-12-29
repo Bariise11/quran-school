@@ -6,13 +6,18 @@ import type { FlagKind, MistakeType } from "@/generated/prisma/enums";
 // It can not flag something that is not a problem, and the numbers saved with a flag are
 // the ones computed here, never the ones the AI wrote.
 
-export const FLAG_KINDS = ["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN"] as const satisfies readonly FlagKind[];
+export const FLAG_KINDS = ["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN", "DROPPING_PERFORMANCE"] as const satisfies readonly FlagKind[];
 
 // Fixed sample sizes: a rate over fewer days than this means nothing.
 export const MIN_ATTENDANCE_DAYS = 4;
 export const REPEATED_MISTAKE_AYAHS = 3; // this many ayahs with the same mistake in different lessons
 export const BEHIND_PLAN_ITEMS = 2; // this many planned lessons not held
 export const MISTAKE_WEEKS = 8;
+// Performance ratings: the last two weeks against the two weeks before. Each window needs at least this
+// many ratings, and the average must have fallen by at least this much.
+export const RATING_WINDOW_DAYS = 14;
+export const MIN_RATINGS_PER_WINDOW = 2;
+export const PERFORMANCE_DROP = 1;
 
 export type Candidate = {
   kind: FlagKind;
@@ -30,11 +35,16 @@ export type CandidateInput = {
   overdue: { pages: number; oldestDaysSinceRevised: number | null; afterDays: number };
   mistakes: { repeatedAyahs: number; total: number };
   plan: { itemsDue: number; itemsDone: number } | null; // the latest approved plan; null if there is none
+  // Average performance rating (1 to 5, one decimal) of each window, null when there is none.
+  ratings: { recent: { average: number | null; count: number }; earlier: { average: number | null; count: number } };
 };
 
 export function computeCandidates(input: CandidateInput): Candidate[] {
   const { lastLessonDaysAgo, attendance, overdue, mistakes, plan } = input;
   const behind = plan ? plan.itemsDue - plan.itemsDone : null;
+  const { recent, earlier } = input.ratings;
+  const enough = recent.count >= MIN_RATINGS_PER_WINDOW && earlier.count >= MIN_RATINGS_PER_WINDOW && recent.average !== null && earlier.average !== null;
+  const drop = enough ? Math.round((earlier.average! - recent.average!) * 10) / 10 : null;
 
   return [
     {
@@ -67,6 +77,12 @@ export function computeCandidates(input: CandidateInput): Candidate[] {
       crossed: behind !== null && behind >= BEHIND_PLAN_ITEMS,
       main: behind,
       evidence: { plannedLessonsDue: plan?.itemsDue ?? null, lessonsHeld: plan?.itemsDone ?? null, behindBy: behind, thresholdLessons: BEHIND_PLAN_ITEMS },
+    },
+    {
+      kind: "DROPPING_PERFORMANCE",
+      crossed: drop !== null && drop >= PERFORMANCE_DROP,
+      main: drop,
+      evidence: { earlierAverage: earlier.average, recentAverage: recent.average, earlierRatings: earlier.count, recentRatings: recent.count, windowDays: RATING_WINDOW_DAYS, thresholdDrop: PERFORMANCE_DROP },
     },
   ];
 }

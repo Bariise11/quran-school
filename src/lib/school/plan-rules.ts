@@ -29,6 +29,13 @@ export const ayahId = (surah: number, ayah: number) => surah * 1000 + ayah;
 const isoWeekday = (date: Date) => date.getUTCDay() || 7; // 1 = Monday ... 7 = Sunday
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// The first day of the school week that `date` falls in (the school's week-start day, on or before it).
+export function weekStartOf(date: Date, weekStartDay: number): Date {
+  let start = date;
+  while (isoWeekday(start) !== weekStartDay) start = new Date(start.getTime() - DAY_MS);
+  return start;
+}
+
 // The school days of the week that starts on `weekStart`, in order (slot 1, 2, ...).
 export function weekDays(weekStart: Date, schoolDays: number[]) {
   const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * DAY_MS)).filter((day) => schoolDays.includes(isoWeekday(day)));

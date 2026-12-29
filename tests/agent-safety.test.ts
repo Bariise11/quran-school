@@ -50,6 +50,17 @@ describe("the agent code can not reach anything that approves, sends or deletes"
     for (const { file, text } of all) expect(text, file).not.toMatch(/\.(message|plan|planItem|studentFlag)\.(update|updateMany|upsert)\(/);
   });
 
+  it("the agent reads ratings as numbers only: it selects no note and no sharing choice", () => {
+    const users = all.filter((f) => /studentEvaluation/.test(f.text));
+    expect(users.map((f) => f.file)).toEqual(["facts.ts"]);
+    expect(users[0].text).toContain("select: { period: true, periodStart: true, behaviorRating: true, performanceRating: true }");
+    for (const { file, text } of all) {
+      const code = text.replace(/\/\/.*$/gm, ""); // comments may talk about notes; code may not use them
+      // A field called note: `.note`, `note:` or a shorthand `{ note }`. (The English word in a prompt is fine.)
+      expect(code, file).not.toMatch(/\.note\b|\bnote\s*[:,}]|shareWithParent|share_with_parent/);
+    }
+  });
+
   it("the API key is read only in config.ts, and never logged", () => {
     for (const { file, text } of all) {
       if (file !== "config.ts") expect(text, file).not.toMatch(/ANTHROPIC_API_KEY/);

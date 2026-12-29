@@ -4,7 +4,7 @@ import { daysBetween, schoolToday } from "@/lib/school/dates";
 import { ayahId, planWeek, type QuranTable } from "@/lib/school/plan-rules";
 import { loadQuranTable } from "@/lib/school/quran-table";
 import { computeProgress, scanLessons, summarizeAttendance, type Progress } from "@/lib/school/progress";
-import { MISTAKE_WEEKS, computeCandidates, countPlanProgress, countRepeatedMistakes, type Candidate } from "./flags";
+import { MISTAKE_WEEKS, RATING_WINDOW_DAYS, computeCandidates, countPlanProgress, countRepeatedMistakes, type Candidate } from "./flags";
 
 // THE PRIVACY MAPPER. This is the only code that builds what the AI agent can see
 // (docs/plan.md, section 4). Everything it returns is an ID, a number or a fixed
@@ -32,6 +32,14 @@ export type Facts = {
   recentLessons: { daysAgo: number; type: LessonType; status: LessonStatus; surah: number; startAyah: number; endAyah: number; firstPage: number; lastPage: number; mistakes: Partial<Record<MistakeType, number>> }[];
   mistakes: { weeks: number; byType: Partial<Record<MistakeType, number>>; topPages: { page: number; count: number }[] };
   attendance: { weeks: number; present: number; late: number; absent: number; excused: number; recorded: number; ratePercent: number | null };
+  // The teachers' ratings as NUMBERS (1 to 5). The notes written with them are never read here.
+  ratings: {
+    windowDays: number;
+    behaviorAverage: number | null; // over the last 28 days, one decimal
+    performanceAverage: number | null;
+    count: number;
+    latest: { daysAgo: number; period: "DAY" | "WEEK"; behavior: number; performance: number }[];
+  };
   // The problems our code found (and whether each passes the school's threshold). See flags.ts.
   flagCandidates: Candidate[];
 };
@@ -99,6 +107,17 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
   const attendance = summarizeAttendance(attendanceRows, today, settings.attendanceWindowWeeks);
   const week = planWeek(today, settings.weekStartDay, settings.schoolDays);
 
+  // Ratings: only the period and the two numbers are selected. The note and the sharing choice are not.
+  const evaluations = await prisma.studentEvaluation.findMany({ where: { studentId, voidedAt: null }, select: { period: true, periodStart: true, behaviorRating: true, performanceRating: true }, orderBy: [{ periodStart: "desc" }, { id: "desc" }], take: 60 });
+  const rated = evaluations.map((e) => ({ daysAgo: ago(e.periodStart), period: e.period, behavior: e.behaviorRating, performance: e.performanceRating }));
+  const average = (values: number[]) => (values.length === 0 ? null : Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10);
+  const inDays = (from: number, to: number) => rated.filter((r) => r.daysAgo >= from && r.daysAgo < to);
+  const lastMonth = inDays(0, 28);
+  const windowOf = (from: number, to: number) => {
+    const rows = inDays(from, to);
+    return { average: average(rows.map((r) => r.performance)), count: rows.length };
+  };
+
   // The latest approved plan of the last two weeks: how many of its past lessons were held.
   const approved = await prisma.plan.findFirst({
     where: { studentId, status: "APPROVED", weekStart: { lte: today, gte: new Date(today.getTime() - 14 * 86_400_000) } },
@@ -115,6 +134,7 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
     overdue: { pages: progress.overduePages.length, oldestDaysSinceRevised: progress.overdueAges[0] ?? null, afterDays: settings.revisionOverdueDays },
     mistakes: { repeatedAyahs: countRepeatedMistakes(recentMistakeLessons), total: recentMistakeLessons.reduce((sum, l) => sum + l.mistakes.length, 0) },
     plan: approved ? countPlanProgress(approved.items, lessons, approved.weekStart, today) : null,
+    ratings: { recent: windowOf(0, RATING_WINDOW_DAYS), earlier: windowOf(RATING_WINDOW_DAYS, 2 * RATING_WINDOW_DAYS) },
   });
 
   const facts: Facts = {
@@ -139,6 +159,7 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
       return { daysAgo: ago(l.lessonDate), type: l.lessonType, status: l.status, surah: l.surahNumber, startAyah: l.startAyah, endAyah: l.endAyah, firstPage: pageOf(l.surahNumber, l.startAyah), lastPage: pageOf(l.surahNumber, l.endAyah), mistakes: counts };
     }),
     mistakes: { weeks: MISTAKE_WEEKS, byType, topPages: [...byPage].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, TOP_PAGES).map(([page, count]) => ({ page, count })) },
+    ratings: { windowDays: 28, behaviorAverage: average(lastMonth.map((r) => r.behavior)), performanceAverage: average(lastMonth.map((r) => r.performance)), count: lastMonth.length, latest: rated.slice(0, 6) },
     flagCandidates,
     attendance: { weeks: settings.attendanceWindowWeeks, present: attendance.present, late: attendance.late, absent: attendance.absent, excused: attendance.excused, recorded: attendance.recorded, ratePercent: attendance.ratePercent },
   };

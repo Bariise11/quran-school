@@ -5,6 +5,7 @@ import { checkStudentForFlags } from "@/lib/agent/flag-run";
 import { draftParentMessage } from "@/lib/agent/message-run";
 import { draftWeeklyPlan } from "@/lib/agent/run";
 import { requireRole } from "@/lib/dal";
+import { saveEvaluation, voidEvaluation } from "@/lib/school/evaluations";
 import { approveMessage, editMessage, rejectMessage } from "@/lib/school/messages";
 import { approvePlan, editPlanItem, rejectPlan, removePlanItem } from "@/lib/school/plans";
 import { decideFlag } from "@/lib/school/student-flags";
@@ -164,4 +165,32 @@ export async function rejectMessageAction(_previous: AdminFormState, formData: F
   const result = await rejectMessage(teacher, formData.get("messageId"), await clientIp());
   if (!result.ok) return failure(result);
   redirect(`/teacher/messages/${result.messageId}?done=messageRejected`);
+}
+
+// ---------- ratings ----------
+
+// Saving again for the same student, period and author changes that entry. A note is private unless "share" is ticked.
+export async function saveEvaluationAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const teacher = await requireRole("TEACHER");
+  const values = {
+    studentId: text(formData.get("studentId")),
+    period: text(formData.get("period")),
+    date: text(formData.get("date")),
+    behavior: text(formData.get("behavior")),
+    performance: text(formData.get("performance")),
+    note: text(formData.get("note")),
+    share: formData.get("share") === "on" ? "on" : "",
+  };
+
+  const result = await saveEvaluation(teacher, values, await clientIp());
+  if (!result.ok) return failure(result, values);
+  redirect(`/students/${result.studentId}?done=${result.created ? "ratingSaved" : "ratingUpdated"}`);
+}
+
+export async function voidEvaluationAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const teacher = await requireRole("TEACHER");
+
+  const result = await voidEvaluation(teacher, formData.get("evaluationId"), await clientIp());
+  if (!result.ok) return failure(result);
+  redirect(`/students/${result.studentId}?done=ratingVoided`);
 }

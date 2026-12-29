@@ -72,9 +72,12 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Flags (Day 7): our code finds five kinds of problem against the school's limits; the agent flags the ones that matter and rates them, quoting our numbers (checked); the evidence saved is ours; the teacher acknowledges or dismisses; a Flags page and a card on each student; nothing is sent to anyone | BUILT, fake API only |
 | Parent message drafts (Day 7): the agent writes with `{student_name}` and `{parent_name}` only; refused if it has another placeholder, contact details, Arabic, or a number not in the student's records; saved PENDING with the AI's text kept; the teacher edits, approves or rejects | BUILT, fake API only |
 | The approval rule (Day 7): a parent reads only APPROVED messages about their own child (and only if marked to receive messages), with names filled in at reading time; pending and rejected drafts are invisible; an approved message can not be changed; proven by tests | BUILT |
-| Parent portal (Day 8): on each child's page a parent sees the current position (surah and ayah), pages and juz memorized, attendance by day and by month (with the last six months side by side), approved weekly plans and approved messages; only their own children; nothing pending or rejected; a phone layout | BUILT |
+| Parent portal (Day 8, comments added on Day 5): on each child's page a parent sees the current position (surah and ayah), pages and juz memorized, attendance by day and by month (with the last six months side by side), approved weekly plans, approved messages and the teacher comments the teacher shared; only their own children; nothing pending or rejected; a phone layout | BUILT |
 | Deployment guide for Railway with database backups and a restore drill (`docs/deployment.md`); nothing deployed | WRITTEN, not tried |
-| Automated tests (1,229) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Ratings (Day 5): a teacher rates behavior and performance from 1 to 5 for a week (the usual choice) or a day, with an optional note; saving the same period again changes the entry; a wrong entry is voided; every teacher of the student sees the entries | BUILT |
+| "Share with parent" (Day 5): a note and its ratings are private unless the teacher ticks the box; a shared entry appears to the parent under "Teacher comments"; nothing private or voided ever does | BUILT |
+| The AI reads rating numbers only (averages and the latest entries); it never reads a note, private or shared (the code selects none, and tests search everything sent); a sixth flag, "performance is dropping", from the ratings | BUILT, fake API only |
+| Automated tests (1,319 in the last complete run, plus one added after it) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -138,12 +141,12 @@ the records but not enter them; parents do not see lessons yet (Day 8). Tested i
 was tested with a fake API; `npm run agent:try` does one real run on a made-up student in the test database once a real
 `ANTHROPIC_API_KEY` is in `.env`. The default model is `claude-haiku-4-5-20251001`; Haiku 5.5 was asked for but its ID could
 not be confirmed, so it is not set (`AGENT_MODEL` changes it). **Known limits:** a plan is for one student at a time (no
-whole-class run); the agent does not read ratings yet (Day 5); admins can read a plan but not start or decide one; a teacher
+whole-class run); admins can read a plan but not start or decide one; a teacher
 can edit and remove plan items but not add one; the plan is not shown to parents yet (Day 8); the run limit is school-wide, not
 per teacher; a run takes several seconds and the page waits for it (up to 90 seconds); flags and parent messages are Day 7.
 
 **Built on Day 7 (flags and parent messages):** see `docs/plan.md` section 3. **NOT tested: a real call to the Claude API**, for the
-flag and the message runs either. **Known limits:** "dropping performance" needs ratings (Day 5) and is not built; a flag or message
+flag and the message runs either. **Known limits:** a flag or message
 is made for one student at a time (no whole-class run); the message agent can quote only numbers that are in the student's
 records, but it can not check that its sentences are *true*, so a teacher must read every draft; the AI might write
 transliterated Quran text in English letters, which no check can detect (the teacher's review is the only guard, and the
@@ -158,8 +161,7 @@ teacher can not write a message from scratch, only edit a draft; a flag's checks
 - Fees information from N3 is shown here too.
 - Works on a phone.
 
-**Built on Day 8:** see `docs/plan.md` section 3. **Not built yet:** fees (Day 9) and the teacher comments the teacher chose to
-share (they come with ratings, Day 5). **Known limits:** a parent sees the last four weeks of plans and the last six months
+**Built on Day 8:** see `docs/plan.md` section 3. **Not built yet:** fees (Day 9). **Known limits:** a parent sees the last four weeks of plans and the last six months
 of attendance in the summary (any month of the last two years by address); dates are shown in UTC; there are no alerts: a
 parent sees a new message or plan only by opening the page (no email or SMS, that is the optional O1); the "current position"
 is the end of the latest new lesson that was passed (a lesson that was weak or incomplete does not move it); a parent can
@@ -185,11 +187,17 @@ view (Day 4, 29 December 2026). **Still to do:** using them in plans (agent, Day
 - Import once into a reference table, record where it came from (URL, date, checksum), and cross-check
   it against a second source before it is used.
 
-### N2. Behavior and performance ratings with daily or weekly notes — TODO
+### N2. Behavior and performance ratings with daily or weekly notes — BUILT (Day 5)
 - A teacher records, per student and per day or week: a behavior rating, a performance rating (1 to 5)
   and an optional note.
 - Each entry has a "share with parent" choice. Shared notes become the parent's "teacher comments".
 - The agent sees the ratings (numbers) but **never the note text**.
+
+**Built on Day 5:** see `docs/plan.md` section 3. **Known limits:** a rating has no list of reasons, only the 1 to 5 numbers and one
+note; every teacher of a student can read the other teachers' private notes; only the author can void an entry (an administrator
+can not); there is no teacher home screen yet (the dashboard still shows counts only); an administrator can not see ratings; a
+parent sees the 20 newest shared entries; the fall in performance is judged only on the performance rating (not behavior), over
+fixed windows of 14 days; real AI runs on ratings are not tested (fake API only); tested in headless Edge only.
 
 ### N3. Fees — TODO
 - Record **charges** (for example a monthly fee) per student, and **payments** received from a parent.

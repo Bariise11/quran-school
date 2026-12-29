@@ -13,6 +13,7 @@ const healthy: CandidateInput = {
   overdue: { pages: 0, oldestDaysSinceRevised: null, afterDays: 14 },
   mistakes: { repeatedAyahs: 0, total: 2 },
   plan: { itemsDue: 3, itemsDone: 3 },
+  ratings: { recent: { average: 4.2, count: 3 }, earlier: { average: 4.4, count: 3 } },
 };
 const crossed = (input: CandidateInput) => computeCandidates(input).filter((c) => c.crossed).map((c) => c.kind);
 const candidate = (input: CandidateInput, kind: string) => computeCandidates(input).find((c) => c.kind === kind)!;
@@ -20,7 +21,7 @@ const candidate = (input: CandidateInput, kind: string) => computeCandidates(inp
 describe("a healthy student has no flag", () => {
   it("crosses nothing", () => expect(crossed(healthy)).toEqual([]));
   it("lists every kind of problem, crossed or not, with the numbers behind it", () => {
-    expect(computeCandidates(healthy).map((c) => c.kind)).toEqual(["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN"]);
+    expect(computeCandidates(healthy).map((c) => c.kind)).toEqual(["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN", "DROPPING_PERFORMANCE"]);
   });
 });
 
@@ -69,6 +70,32 @@ describe("revision overdue, repeated mistakes, behind the plan", () => {
   });
   it("with no approved plan there is nothing to be behind", () => {
     expect(candidate({ ...healthy, plan: null }, "BEHIND_PLAN")).toMatchObject({ crossed: false, main: null });
+  });
+});
+
+describe("dropping performance (from the ratings)", () => {
+  const rated = (recent: { average: number | null; count: number }, earlier: { average: number | null; count: number }) => ({ ...healthy, ratings: { recent, earlier } });
+
+  it("a fall of a whole point or more is a problem; a smaller fall is not", () => {
+    expect(crossed(rated({ average: 3.4, count: 2 }, { average: 4.4, count: 2 }))).toEqual(["DROPPING_PERFORMANCE"]);
+    expect(crossed(rated({ average: 3.5, count: 2 }, { average: 4.4, count: 2 }))).toEqual([]); // fell by 0.9
+  });
+  it("its main number is the fall, to one decimal, and the evidence holds both averages", () => {
+    expect(candidate(rated({ average: 2.8, count: 3 }, { average: 4.3, count: 4 }), "DROPPING_PERFORMANCE")).toMatchObject({
+      crossed: true,
+      main: 1.5,
+      evidence: { earlierAverage: 4.3, recentAverage: 2.8, earlierRatings: 4, recentRatings: 3, windowDays: 14, thresholdDrop: 1 },
+    });
+  });
+  it("needs at least two ratings in each window (one rating is not a trend)", () => {
+    expect(crossed(rated({ average: 1, count: 1 }, { average: 5, count: 3 }))).toEqual([]);
+    expect(crossed(rated({ average: 1, count: 3 }, { average: 5, count: 1 }))).toEqual([]);
+  });
+  it("no ratings in a window means no problem and no number (nothing is invented)", () => {
+    expect(candidate(rated({ average: null, count: 0 }, { average: 4, count: 3 }), "DROPPING_PERFORMANCE")).toMatchObject({ crossed: false, main: null });
+  });
+  it("a rise is never a problem", () => {
+    expect(crossed(rated({ average: 5, count: 2 }, { average: 2, count: 2 }))).toEqual([]);
   });
 });
 

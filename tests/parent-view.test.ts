@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
-import { getAttendanceMonth, getAttendanceMonths, getChildProgress, listApprovedPlansFor } from "@/lib/school/parent-view";
+import { getAttendanceMonth, getAttendanceMonths, getChildProgress, listApprovedPlansFor, listSharedEvaluationsFor } from "@/lib/school/parent-view";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
 import { seedMiniReference } from "./helpers/quran";
 
@@ -205,6 +205,56 @@ describe("plans: approved ones only", () => {
     const [first] = await listApprovedPlansFor(w.mother, w.amina.id, NOW);
     expect(Object.keys(first).sort()).toEqual(["approvedOn", "id", "items", "weekStart"]);
     expect(JSON.stringify(first)).not.toMatch(/edited|decidedBy|status|Teacher/);
+  });
+});
+
+describe("teacher comments: only what the teacher chose to share", () => {
+  const entry = (studentId: number, over: Record<string, unknown> = {}) =>
+    prisma.studentEvaluation.create({ data: { studentId, authorId: w.teacher.id, period: "WEEK", periodStart: day("2026-12-26"), behaviorRating: 4, performanceRating: 5, note: "Shared note", shareWithParent: true, ...over } });
+
+  it("shows a shared entry with its ratings and note", async () => {
+    await entry(w.amina.id);
+    expect(await listSharedEvaluationsFor(w.mother, w.amina.id)).toEqual([expect.objectContaining({ period: "WEEK", periodStart: day("2026-12-26"), behaviorRating: 4, performanceRating: 5, note: "Shared note" })]);
+  });
+
+  it("a private entry, with its ratings and its note, does not exist for a parent", async () => {
+    await entry(w.amina.id, { shareWithParent: false, note: "PRIVATE note" });
+    expect(await listSharedEvaluationsFor(w.mother, w.amina.id)).toEqual([]);
+  });
+
+  it("a voided entry is gone, even if it was shared", async () => {
+    await entry(w.amina.id, { voidedAt: NOW, voidedById: w.teacher.id });
+    expect(await listSharedEvaluationsFor(w.mother, w.amina.id)).toEqual([]);
+  });
+
+  it("a shared entry may have no note", async () => {
+    await entry(w.amina.id, { note: null });
+    expect((await listSharedEvaluationsFor(w.mother, w.amina.id))[0].note).toBeNull();
+  });
+
+  it("newest period first, and nothing about who wrote it", async () => {
+    await entry(w.amina.id, { periodStart: day("2026-12-12"), note: "older" });
+    await entry(w.amina.id, { periodStart: day("2026-12-26"), note: "newer" });
+    const list = await listSharedEvaluationsFor(w.mother, w.amina.id);
+    expect(list.map((e) => e.note)).toEqual(["newer", "older"]);
+    expect(Object.keys(list[0]).sort()).toEqual(["behaviorRating", "id", "note", "performanceRating", "period", "periodStart"]);
+    expect(JSON.stringify(list)).not.toMatch(/author|Teacher One|share/i);
+  });
+
+  it("only this child's entries, only for their own parent; teachers, administrators and unknown roles get nothing", async () => {
+    await entry(w.amina.id);
+    await entry(w.bilal.id, { note: "A note about the other child" });
+    expect(await listSharedEvaluationsFor(w.mother, w.bilal.id)).toEqual([]);
+    expect(await listSharedEvaluationsFor(w.other, w.amina.id)).toEqual([]);
+    expect(await listSharedEvaluationsFor(w.nobody, w.amina.id)).toEqual([]);
+    for (const who of [w.teacher, w.admin, { id: w.mother.id, role: "NOBODY" as Role }]) expect(await listSharedEvaluationsFor(who, w.amina.id)).toEqual([]);
+    expect((await listSharedEvaluationsFor(w.mother, w.amina.id)).map((e) => e.note)).toEqual(["Shared note"]);
+  });
+
+  it("is lost the moment the link is removed", async () => {
+    await entry(w.amina.id);
+    await prisma.studentGuardian.delete({ where: { studentId_parentId: { studentId: w.amina.id, parentId: w.mother.id } } });
+    expect(await listSharedEvaluationsFor(w.mother, w.amina.id)).toEqual([]);
   });
 });
 
