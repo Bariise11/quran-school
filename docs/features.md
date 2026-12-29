@@ -61,7 +61,11 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Parent-child links: several parents per child, several children per parent, one main contact; removing a link takes effect at once | BUILT |
 | Scoped access on the server: teacher sees only active classes they are assigned to and the active students in them; parent sees only linked children; everything else is "not found" | BUILT |
 | Teacher pages (My classes, class, student) and parent page (My children, student); dashboard cards with real counts for each role | BUILT |
-| Automated tests (741) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Teacher attendance: one tap per student (present, late, absent, excused), any of the last 31 days, saving a day again changes the marks; students who joined later or left are left out | BUILT |
+| Teacher lessons: surah and ayah range, new or revision, result (passed, incomplete, weak), mistakes by ayah and type; the form starts where the last new lesson ended; the database refuses an ayah that does not exist | BUILT |
+| A wrong lesson is voided (kept in the history, marked, no longer counted); nothing is deleted | BUILT |
+| Progress view for teachers and administrators: pages and juz memorized, pages needing revision, last lesson, attendance rate, recent lessons with their mistakes; computed from the lessons, nothing invented | BUILT |
+| Automated tests (861) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -91,13 +95,19 @@ the first password of an account they create and tells the person themselves (no
 change-password page but no forgot-password page; students are not searchable by name yet (class filter only, and
 lists stop at 200); a teacher does not see the parents' contact details (not asked for yet); dates are shown in UTC.
 
-### R3. Teacher: memorization progress, mistakes, attendance — TODO
+### R3. Teacher: memorization progress, mistakes, attendance — BUILT (Day 4)
 - Mark attendance for a class on a date (present, absent, late, excused).
 - Record a lesson: the surah and ayah range (pages and juz are filled in automatically from the
   verified table), new memorization or revision, and the result (passed, incomplete, weak).
 - Record mistakes by ayah and type (forgotten, tajweed, pronunciation, skipped).
 - See each student's progress: pages and juz memorized, what was revised recently, what is overdue.
 - A teacher only sees and edits students in their own classes.
+
+**Known limits of what is built:** a lesson stays inside one surah (a lesson that crosses two surahs is entered as two);
+attendance and lessons can be filled in for the last 31 days only; a lesson can be voided but not edited (void it and enter
+it again); the attendance form starts everyone as Present until the teacher saves; a student's page lists the 15 most
+recent lessons; the teacher's class page shows today's marks but no class-wide progress table; an administrator can read
+the records but not enter them; parents do not see lessons yet (Day 8). Tested in headless Edge only.
 
 ### R4. AI agent (the core) — TODO
 - **Plans** each student's new memorization and revision for the coming week, using their real
@@ -130,8 +140,8 @@ lists stop at 200); a teacher does not see the parents' contact details (not ask
 ## New features
 
 ### N1. Page and juz tracking from a verified source — PARTLY BUILT
-**Done (27 December 2026):** the reference tables are imported and cross-checked (see below). **Still to do:** using
-pages and juz in lessons, progress and plans (Days 4 and 6).
+**Done:** the reference tables are imported and cross-checked (27 December 2026); pages and juz are used in the progress
+view (Day 4, 29 December 2026). **Still to do:** using them in plans (agent, Day 6).
 - Pages (the standard 604-page Madani mushaf) and the 30 juz, for every student's progress and every
   plan, lesson and report.
 - Source: Tanzil's metadata file (`quran-data.xml`): 114 surahs, 6,236 ayahs, 604 pages, 30 juz,

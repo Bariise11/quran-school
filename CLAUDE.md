@@ -6,7 +6,7 @@ Next.js + TypeScript + PostgreSQL. The core is an AI agent that plans each stude
 
 Project requirements: `docs/requirements.md`.
 Feature list and status: `docs/features.md` (the full list, what is built and what is not).
-Database and build plan: `docs/plan.md` (APPROVED on 27 December 2026 with the decisions in its section 7; Days 1 to 3 are done, and deployment waits until the user has bought hosting and a domain).
+Database and build plan: `docs/plan.md` (APPROVED on 27 December 2026 with the decisions in its section 7; Days 1 to 4 are done; the agent (Days 6 and 7) is built next, before ratings (Day 5); deployment waits until the user has bought hosting and a domain).
 Current database: `docs/database.md`.
 
 ## How to work with me (the user is learning)

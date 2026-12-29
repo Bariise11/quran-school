@@ -9,8 +9,8 @@ import { parseId } from "@/lib/school/validation";
 import { AppShell, Card } from "../../../_components/app-shell";
 import { Notice } from "../../../_components/form-ui";
 import { Badge, BackLink, Loading, formatDate } from "../../../_components/page-bits";
-import { ButtonForm } from "../../_components/button-form";
-import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { ButtonForm } from "../../../_components/button-form";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../../school-messages";
 import { reactivateStudentAction, unlinkGuardianAction } from "../actions";
 import { LeaveStudentForm, LinkParentForm, MoveStudentForm, StudentForm } from "../student-forms";
 

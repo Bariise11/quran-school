@@ -1,6 +1,8 @@
 # Plan: database changes and build order
 
-> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Day 1 is in progress.**
+> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4 are done.**
+> **Build order changed on 29 December 2026:** the AI agent (Days 6 and 7) is built right after Day 4 and
+> **before** ratings (Day 5). See section 5.
 > The deployment part of Day 1 is deferred until the user has bought hosting and a domain.
 > The feature list is in `docs/features.md`; this file says how to build it. The current database is
 > described in `docs/database.md` (schema v1).
@@ -46,7 +48,7 @@ consistency rule stays on `plans` and `messages`).
 | `reference_sources` | where the Quran reference data came from: name, URL, licence, date, checksum | N1 |
 | `surahs` | the 114 surahs and their ayah counts | N1 |
 | `quran_ayahs` | all 6,236 ayahs with their page (1 to 604) and juz (1 to 30). **No Quran text.** | N1 |
-| `student_ayah_progress` | per student and ayah: learning or memorized, first memorized on, last revised on, last result | R3, R4, N1 |
+| ~~`student_ayah_progress`~~ | **not built** (Day 4): progress is computed from the lessons, see section 3 | R3, R4, N1 |
 | `plan_items` | the lines of a weekly plan: day, new or revision, surah and ayah range, pages | R4 |
 | `student_flags` | an agent flag: kind, severity, reason, numeric evidence, open, acknowledged or dismissed | R4 |
 | `student_evaluations` | behavior and performance ratings with a daily or weekly note and a "share with parent" choice | N2 |
@@ -80,10 +82,16 @@ two tables.
   itself refuses an ayah that does not exist. This is stronger than the range check rules in v1.
 - Source candidate (checked): Tanzil `quran-data.xml`, licence CC-BY, credit shown in the app footer or about page.
 
-**Progress (R3, R4).** `student_ayah_progress` is updated in the same transaction as every lesson
-change, and a recompute function can rebuild it from lessons. A test proves both give the same result.
-Pages and juz progress are counted by joining to `quran_ayahs`. This keeps the agent's questions and
-the reports fast. (Alternative: compute from lessons every time. Simpler, slower. Recommended: the table.)
+**Progress (R3, R4).** *(Changed on Day 4, 29 December 2026.)* The plan first proposed a stored table
+`student_ayah_progress` kept in step with every lesson. It was **not built**: progress is **computed from the
+lessons every time** (`src/lib/school/progress.ts`), which was the simpler alternative named here. Reasons: it
+cannot drift from the lessons (so there is no "recompute equals incremental" test to get wrong), a voided lesson
+simply stops counting, and a school-sized history is small. If a page is ever slow, the table can be added later
+without changing the rules. The rules: an ayah is memorized when a **passed new lesson** covers it; a page or juz
+counts when **every** ayah on it is memorized (page and juz come only from `quran_ayahs`); a memorized page needs
+revision when its least recently revised ayah was last passed `revision_overdue_days` or more days ago.
+Lesson entries are checked by the database too (the last ayah must exist in its surah; a mistake must be inside
+its lesson), and a wrong lesson is **voided** (`lessons.voided_at`, `voided_by`), never deleted.
 
 **Plans, flags and messages (R4).**
 - `plans` (header) + `plan_items`: the approval fields and the approval consistency check stay on the header.
@@ -140,6 +148,11 @@ delete anything. It is started by a teacher (their classes only) or an admin, an
 
 ## 5. Day-by-day build order
 
+**Order (changed 29 December 2026):** Day 4, then **Day 6 and Day 7 (the agent)**, then Day 5 (ratings), then
+Day 8 onwards. The day numbers stay as first written, so older notes and commits still make sense. Reason: the
+agent is the core of the product, so it is built and demonstrated before the extras. Consequence: until Day 5
+exists, the agent plans from lessons, mistakes and attendance only, and has no ratings to read.
+
 Assumption: about **12 working days** remain. If fewer, apply the cut line (section 6) from the
 start. Each day is several small steps, each explained, tested, committed and pushed, and each ends
 with a report against `docs/requirements.md`. After every day the app is deployed.
@@ -150,10 +163,10 @@ with a report against `docs/requirements.md`. After every day the app is deploye
 | **1** (migration and import done; deployment deferred) | Migration (a): `users.status`, `student_guardians`, `class_teachers`, settings, audit, reference tables. **Import and cross-check the page/juz data.** Login honours the new statuses. **First deployment** to the real domain with HTTPS and the production database | tests pass; the current app is live on the domain; the import checks pass |
 | **2** (done 27 December 2026) | Public **sign-up**, the **approval queue**, admin **add, edit, suspend, remove** for users; audit entries; sessions revoked on suspend | a parent signs up, is approved, signs in; a suspended user is locked out at once |
 | **3** (done 28 December 2026, with a change-password page for every role) | Admin: **classes, students, parent-child links, teacher assignment**; the scoped-access helpers; an **authorization matrix test** (each role against each kind of record) | teacher sees only own classes, parent only own children, proven by tests |
-| **4** | Teacher: **attendance**, **lesson entry** (ayah range, pages and juz filled in), **mistakes**, progress table kept in step, **progress view** | a lesson updates pages and juz progress; recompute equals incremental |
-| **5** | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; migration (b) completed (plans and plan items, flags, message changes, agent log columns) | ratings saved and shown; check rules tested |
-| **6** | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
-| **7** | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
+| **4** (done 29 December 2026) | Teacher: **attendance**, **lesson entry** (ayah range; pages and juz come from the reference table), **mistakes**, a lesson can be **voided**, **progress view** (computed from the lessons, see section 3) | a lesson updates pages and juz progress; a teacher sees only own classes, proven by tests |
+| **6** (built next, right after Day 4) | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, migration (b) (plans and plan items, flags, message changes, agent log columns), **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
+| **7** (built after Day 6) | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
+| **5** (built after Days 6 and 7) | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; the ratings table (the rest of migration (b) is built with the agent, Day 6). The agent then also reads the rating numbers, and the privacy mapper test is extended to cover them | ratings saved and shown; check rules tested |
 | **8** | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
 | **9** | **Fees:** charges, payments, allocation, receipts, paid/unpaid lists, parent balance and history | money tests pass (partial payments, voids, rounding) |
 | **10** | **Exams and results, certificates (PDF)**; **admin dashboard** with real totals and the activity log | totals match direct queries; certificate PDF correct |

@@ -32,6 +32,13 @@
 >   transaction as user changes. A student is marked as left (`is_active = false`, `left_on`, `left_reason`), never
 >   deleted. Access is read from `class_teachers` and `student_guardians` on every request (`src/lib/school/access.ts`).
 >   A changed password (`PASSWORD_CHANGED` in `audit_logs`) ends every other session of that user in the same transaction.
+> - **Lessons, mistakes and attendance (Day 4, migration `20261229100000_lesson_voiding_and_rules`):** `lessons` gets
+>   `voided_at` and `voided_by` (both set or both empty, a check rule): a wrong lesson is voided, never deleted, and a
+>   voided lesson is left out of progress. Two database triggers refuse a lesson whose last ayah is beyond its surah (or
+>   whose surah is not in the reference table) and a mistake whose ayah is outside its lesson. Progress is **not stored**:
+>   it is computed from the lessons (`src/lib/school/progress.ts`, see `docs/plan.md` section 3). Attendance has one row
+>   per student per day (`@@unique([studentId, date])`). Lesson, attendance and void changes write `audit_logs` rows with
+>   ids, dates and numbers only.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

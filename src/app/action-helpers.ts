@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import type { AdminResult } from "@/lib/admin-tx";
 import { getClientIp } from "@/lib/client-ip";
-import type { AdminFormState } from "./users/form-state";
+import type { AdminFormState } from "./admin/users/form-state";
 
 // Small helpers shared by every administrator Server Action file.
 

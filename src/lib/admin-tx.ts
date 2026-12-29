@@ -27,15 +27,20 @@ export type AdminResult<T extends object = object> =
   | { ok: false; reason: "invalid_input"; fieldErrors: FieldErrors }
   | { ok: false; reason: RefusalReason; message: string };
 
-// Thrown inside a transaction to undo it and report why.
+// Thrown inside a transaction to undo it and report why. With `fieldErrors`
+// the answer is shown under the form fields instead of as one message.
 export class Refused extends Error {
   constructor(
     readonly reason: RefusalReason,
     message: string,
+    readonly fieldErrors?: FieldErrors,
   ) {
     super(message);
   }
 }
+
+export const refusalResult = (error: Refused): AdminResult<never> =>
+  error.fieldErrors ? { ok: false, reason: "invalid_input", fieldErrors: error.fieldErrors } : { ok: false, reason: error.reason, message: error.message };
 
 const ADMIN_LOCK_KEY = 8801; // any fixed number: all admin changes queue behind it
 
@@ -57,7 +62,7 @@ export async function runAsAdmin<T extends object>(
     });
     return { ok: true, ...value };
   } catch (error) {
-    if (error instanceof Refused) return { ok: false, reason: error.reason, message: error.message };
+    if (error instanceof Refused) return refusalResult(error);
     if (onDuplicate && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return { ok: false, ...onDuplicate };
     }

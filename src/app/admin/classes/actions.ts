@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/dal";
 import { assignTeacher, createClass, renameClass, setClassActive, unassignTeacher } from "@/lib/school/admin-school";
 import { parseId } from "@/lib/school/validation";
 import { text } from "@/lib/users/validation";
-import { clientIp, failure } from "../action-helpers";
+import { clientIp, failure } from "../../action-helpers";
 import type { AdminFormState } from "../users/form-state";
 
 // Server Actions are public web addresses: anyone can send a request to one.

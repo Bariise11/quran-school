@@ -13,6 +13,9 @@ export const SCHOOL_DONE = {
   studentReactivated: "The student is active again.",
   parentLinked: "The parent link was saved.",
   parentUnlinked: "The parent link was removed. That parent can no longer see this child.",
+  lessonSaved: "The lesson was saved.",
+  lessonVoided: "The lesson was voided. It stays in the history but no longer counts.",
+  attendanceSaved: "The attendance was saved.",
 } as const;
 
 export type SchoolDoneKey = keyof typeof SCHOOL_DONE;

@@ -9,8 +9,8 @@ import { parseId } from "@/lib/school/validation";
 import { AppShell, Card, linkPrimary } from "../../../_components/app-shell";
 import { Notice } from "../../../_components/form-ui";
 import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, studentCount } from "../../../_components/page-bits";
-import { ButtonForm } from "../../_components/button-form";
-import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { ButtonForm } from "../../../_components/button-form";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../../school-messages";
 import { classActiveAction, unassignTeacherAction } from "../actions";
 import { AssignTeacherForm, ClassNameForm } from "../class-forms";
 

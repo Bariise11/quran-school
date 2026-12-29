@@ -4,13 +4,17 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
 import { getStudentFor } from "@/lib/school/access";
+import { getStudentRecords } from "@/lib/school/records";
 import { parseId } from "@/lib/school/validation";
 import { AppShell, Card, linkQuiet } from "../../_components/app-shell";
+import { Notice } from "../../_components/form-ui";
 import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, formatDate } from "../../_components/page-bits";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { ProgressView } from "./progress-view";
 
 export const metadata: Metadata = { title: "Student" };
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default function StudentProfilePage(props: Props) {
   return (
@@ -23,12 +27,17 @@ export default function StudentProfilePage(props: Props) {
 // One profile page for all three kinds of person. WHAT they may open is decided
 // by getStudentFor (src/lib/school/access.ts): a student outside their scope is
 // "not found", the same as a student that does not exist.
-async function StudentProfile({ params }: Props) {
+async function StudentProfile({ params, searchParams }: Props) {
   const user = await requireUser();
   const studentId = parseId((await params).id);
   if (!studentId) notFound();
   const student = await getStudentFor(user, studentId);
   if (!student) notFound();
+  // Lessons, mistakes and attendance: teachers (own students) and administrators only.
+  // A parent gets nothing here; the parent view comes later.
+  const records = await getStudentRecords(user, studentId);
+  const { done: doneKey } = await searchParams;
+  const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
   const backHref = user.role === "ADMIN" ? "/admin/students" : user.role === "TEACHER" ? "/teacher/classes" : "/parent/children";
   const currentNav = user.role === "PARENT" ? "/parent/children" : user.role === "TEACHER" ? "/teacher/classes" : "/admin/students";
@@ -36,6 +45,11 @@ async function StudentProfile({ params }: Props) {
   return (
     <AppShell role={user.role} current={currentNav}>
       <BackLink href={backHref}>{user.role === "PARENT" ? "My children" : user.role === "TEACHER" ? "My classes" : "All students"}</BackLink>
+      {done ? (
+        <div className="mb-5">
+          <Notice tone="success">{done}</Notice>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-6">
         <Card>
           <div className="flex flex-wrap items-center gap-2">
@@ -60,6 +74,8 @@ async function StudentProfile({ params }: Props) {
             </div>
           ) : null}
         </Card>
+
+        {records ? <ProgressView records={records} canEdit={user.role === "TEACHER"} studentId={student.id} /> : null}
 
         <Card title="Teachers">
           {student.class.teachers.length === 0 ? (

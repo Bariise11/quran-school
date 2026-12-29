@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { Notice } from "../../_components/form-ui";
-import { SubmitButton } from "../../_components/submit-button";
-import type { AdminFormState } from "../users/form-state";
+import { Notice } from "./form-ui";
+import { SubmitButton } from "./submit-button";
+import type { AdminFormState } from "../admin/users/form-state";
 
 type Action = (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
 

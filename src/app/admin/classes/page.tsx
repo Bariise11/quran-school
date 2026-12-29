@@ -6,7 +6,7 @@ import { listClassesFor } from "@/lib/school/access";
 import { AppShell, PageHeader, linkPrimary } from "../../_components/app-shell";
 import { Notice } from "../../_components/form-ui";
 import { Badge, Loading, studentCount, teachersSummary } from "../../_components/page-bits";
-import { SCHOOL_DONE, isSchoolDoneKey } from "../school-messages";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
 
 export const metadata: Metadata = { title: "Classes" };
 

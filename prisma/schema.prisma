@@ -132,6 +132,7 @@ model User {
   decidedMessages Message[]
   agentLogs       AgentLog[]
   sessions        Session[]
+  voidedLessons   Lesson[]   @relation("VoidedLessons")
 
   @@index([statusChangedById])
   @@index([status])
@@ -354,11 +355,17 @@ model Lesson {
   endAyah     Int          @map("end_ayah")
   lessonType  LessonType   @map("lesson_type")
   status      LessonStatus
+  // A wrong lesson is voided, never deleted: it stays in the history but is
+  // left out of progress. Both fields are set together (a check rule).
+  voidedAt    DateTime?    @map("voided_at") @db.Timestamptz(3)
+  voidedById  Int?         @map("voided_by")
 
   student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  voidedBy User?     @relation("VoidedLessons", fields: [voidedById], references: [id], onDelete: Restrict)
   mistakes Mistake[]
 
   @@index([studentId, lessonDate])
+  @@index([voidedById])
   @@map("lessons")
 }
 

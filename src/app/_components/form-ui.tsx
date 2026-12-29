@@ -64,3 +64,17 @@ export function Notice({ tone, children }: { tone: "error" | "success"; children
     </p>
   );
 }
+
+// One big tap target of a group of radio buttons (the real radio is hidden but
+// still works with the keyboard and screen readers). Used where one tap should
+// be enough: lesson type, result, attendance.
+export function Choice({ name, value, label, defaultChecked }: { name: string; value: string; label: string; defaultChecked?: boolean }) {
+  return (
+    <label className="min-w-0 flex-1">
+      <input type="radio" name={name} value={value} defaultChecked={defaultChecked} className="peer sr-only" />
+      <span className="flex h-12 cursor-pointer items-center justify-center rounded-xl border border-field bg-surface px-1 text-center text-sm font-semibold text-foreground transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+        {label}
+      </span>
+    </label>
+  );
+}

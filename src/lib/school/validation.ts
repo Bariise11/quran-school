@@ -20,7 +20,7 @@ export const GUARDIAN_RELATIONSHIPS = ["MOTHER", "FATHER", "GUARDIAN", "OTHER"] 
 
 // A date typed as 2014-03-09 (what a date field sends). It must be a real
 // calendar day: 2014-02-30 is refused, not moved to March.
-const dateField = (emptyMessage: string) =>
+export const dateField = (emptyMessage: string) =>
   z
     .string()
     .trim()

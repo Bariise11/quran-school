@@ -8,7 +8,7 @@ import { parseId } from "@/lib/school/validation";
 import { AppShell, PageHeader, linkPrimary, linkQuiet } from "../../_components/app-shell";
 import { Notice, inputClass } from "../../_components/form-ui";
 import { Badge, Loading, formatDate } from "../../_components/page-bits";
-import { SCHOOL_DONE, isSchoolDoneKey } from "../school-messages";
+import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
 
 export const metadata: Metadata = { title: "Students" };
 
