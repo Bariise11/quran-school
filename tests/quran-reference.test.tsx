@@ -261,9 +261,15 @@ describe("the Tanzil credit that the licence requires", () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
-  it("is on the login page and on the dashboard", () => {
-    for (const file of ["src/app/login/page.tsx", "src/app/dashboard/page.tsx"]) {
+  it("is on the login page, and in the frame of every signed-in page (so on the dashboard too)", () => {
+    // The frame (AppShell) puts it at the bottom of every signed-in page.
+    for (const file of ["src/app/login/page.tsx", "src/app/_components/app-shell.tsx"]) {
       expect(readFileSync(file, "utf8"), file).toMatch(/<DataCredit[\s/]/);
     }
+  });
+
+  it("the dashboard page uses that frame for every kind of person", () => {
+    const source = readFileSync("src/app/dashboard/page.tsx", "utf8");
+    expect(source.match(/<AppShell[\s]/g)?.length).toBe(2); // the administrator's, and everyone else's
   });
 });

@@ -26,7 +26,7 @@ export const ayahId = (surah: number, ayah: number) => surah * 1000 + ayah;
 
 // ---------- the school week ----------
 
-const isoWeekday = (date: Date) => date.getUTCDay() || 7; // 1 = Monday ... 7 = Sunday
+export const isoWeekday = (date: Date) => date.getUTCDay() || 7; // 1 = Monday ... 7 = Sunday
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The first day of the school week that `date` falls in (the school's week-start day, on or before it).

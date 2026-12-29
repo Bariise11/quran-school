@@ -1,60 +1,51 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Role } from "@/generated/prisma/enums";
-import { AccountActions } from "./account-actions";
-import { TopBar } from "./top-bar";
+import { requireUser } from "@/lib/dal";
+import { logoutAction } from "../dashboard/actions";
+import { LogoutButton } from "../dashboard/logout-button";
+import { AppFrame } from "./app-frame";
+import { DataCredit } from "./data-credit";
+import { LockIcon } from "./icons";
+import { NAV } from "./nav-items";
+import { Sidebar } from "./sidebar";
+import { ROLE_LABELS } from "./status-badge";
+import { UserMenu } from "./user-menu";
 
-// The menu each kind of person sees. It only hides links; what a person may
-// really open is decided on the server, on every page and action.
-const NAV: Record<Role, readonly { href: string; label: string }[]> = {
-  ADMIN: [
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/admin/users", label: "Users" },
-    { href: "/admin/classes", label: "Classes" },
-    { href: "/admin/students", label: "Students" },
-  ],
-  TEACHER: [
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/teacher/classes", label: "My classes" },
-    { href: "/teacher/flags", label: "Flags" },
-  ],
-  PARENT: [
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/parent/children", label: "My children" },
-  ],
-};
+// The frame of every signed-in page: the green menu on the left (a drawer on a phone), the top bar with
+// the page title and the user menu, and the page itself.
+//   role     which menu to show
+//   current  the menu link to mark as "you are here" (a page that is not in the menu passes nothing)
+//   title    the top-bar title; by default the name of the current menu item
+//   wide     true: the page uses the full width (dashboards, tables); false: a readable column (forms, details)
+export async function AppShell({ role, current, title, wide = false, children }: { role: Role; current?: string; title?: string; wide?: boolean; children: ReactNode }) {
+  // The person's name for the user menu. The page has already asked who is signed in; this is the same
+  // answer (remembered for the one request), not another database lookup.
+  const user = await requireUser();
+  const heading = title ?? NAV[role].find((item) => item.href === current)?.label ?? "Quran School";
 
-// The frame of every signed-in page: the green bar, a small menu, and a
-// centred column that works from phone to desktop. `current` is the menu item
-// to underline (a page that is not in the menu, such as "Change password",
-// passes nothing).
-export function AppShell({ role, current, children }: { role: Role; current?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-      <TopBar>
-        <AccountActions />
-      </TopBar>
-
-      <nav aria-label="Main menu" className="border-b border-line bg-surface px-4 sm:px-6">
-        <ul className="mx-auto flex w-full max-w-3xl gap-1 overflow-x-auto">
-          {NAV[role].map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                aria-current={item.href === current ? "page" : undefined}
-                className={`flex h-12 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-ring ${item.href === current ? "border-gold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
-              >
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <main className="flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="mx-auto w-full max-w-3xl">{children}</div>
-      </main>
-    </div>
+    <AppFrame
+      sidebar={<Sidebar role={role} current={current} />}
+      title={heading}
+      wide={wide}
+      userMenu={
+        <UserMenu name={user.fullName} email={user.email} roleLabel={ROLE_LABELS[role]}>
+          <Link href="/account/password" className="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition hover:bg-line/50 focus-visible:outline-2 focus-visible:outline-ring">
+            <LockIcon className="size-5 text-muted" />
+            Change password
+          </Link>
+          <form action={logoutAction}>
+            <LogoutButton />
+          </form>
+        </UserMenu>
+      }
+    >
+      {children}
+      <footer className="mt-10 border-t border-line pt-4">
+        <DataCredit />
+      </footer>
+    </AppFrame>
   );
 }
 
