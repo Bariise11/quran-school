@@ -54,6 +54,10 @@
 >   kind per student. A message body holds the placeholders `{student_name}` and `{parent_name}`; the real names are
 >   never stored in it. `agent_action` gets `GENERATE_FLAGS`. Flag decisions, message edits, approvals and rejections
 >   write `audit_logs` rows with ids only.
+> - **Parent portal (Day 8):** no new migration. Parents read the existing tables through `src/lib/school/parent-view.ts`
+>   (their own linked children only; approved plans and messages only). `package.json` now has `"engines": { "node": ">=22.12.0" }`,
+>   builds with `prisma generate && next build`, and lists `prisma` and `dotenv` as normal dependencies, so migrations can
+>   run in production (see `docs/deployment.md`).
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

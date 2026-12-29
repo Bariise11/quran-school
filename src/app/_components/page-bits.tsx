@@ -12,7 +12,7 @@ export function Loading() {
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <p className="mb-4 text-sm">
-      <Link href={href} className="font-medium underline underline-offset-4">
+      <Link href={href} className="inline-flex min-h-10 items-center font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
         ← {children}
       </Link>
     </p>

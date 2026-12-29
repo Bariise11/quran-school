@@ -72,8 +72,9 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Flags (Day 7): our code finds five kinds of problem against the school's limits; the agent flags the ones that matter and rates them, quoting our numbers (checked); the evidence saved is ours; the teacher acknowledges or dismisses; a Flags page and a card on each student; nothing is sent to anyone | BUILT, fake API only |
 | Parent message drafts (Day 7): the agent writes with `{student_name}` and `{parent_name}` only; refused if it has another placeholder, contact details, Arabic, or a number not in the student's records; saved PENDING with the AI's text kept; the teacher edits, approves or rejects | BUILT, fake API only |
 | The approval rule (Day 7): a parent reads only APPROVED messages about their own child (and only if marked to receive messages), with names filled in at reading time; pending and rejected drafts are invisible; an approved message can not be changed; proven by tests | BUILT |
-| Parent view of approved messages on the child's page (a first part of R5) | BUILT |
-| Automated tests (1,195) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Parent portal (Day 8): on each child's page a parent sees the current position (surah and ayah), pages and juz memorized, attendance by day and by month (with the last six months side by side), approved weekly plans and approved messages; only their own children; nothing pending or rejected; a phone layout | BUILT |
+| Deployment guide for Railway with database backups and a restore drill (`docs/deployment.md`); nothing deployed | WRITTEN, not tried |
+| Automated tests (1,229) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -151,11 +152,18 @@ nothing is e-mailed or texted (parents read approved messages in the app; e-mail
 teacher can not write a message from scratch, only edit a draft; a flag's checks use a minimum of 4 marked days and
 3 repeated ayahs or 2 missed lessons, which are fixed in the code, not settings.
 
-### R5. Parent portal — TODO
+### R5. Parent portal — BUILT (Day 8), except fees and teacher comments
 - Parents see only their linked children: attendance, memorization progress (pages and juz), the
   approved weekly plan, **teacher comments** the teacher chose to share, and approved messages.
 - Fees information from N3 is shown here too.
 - Works on a phone.
+
+**Built on Day 8:** see `docs/plan.md` section 3. **Not built yet:** fees (Day 9) and the teacher comments the teacher chose to
+share (they come with ratings, Day 5). **Known limits:** a parent sees the last four weeks of plans and the last six months
+of attendance in the summary (any month of the last two years by address); dates are shown in UTC; there are no alerts: a
+parent sees a new message or plan only by opening the page (no email or SMS, that is the optional O1); the "current position"
+is the end of the latest new lesson that was passed (a lesson that was weak or incomplete does not move it); a parent can
+not see lessons or mistakes on purpose; tested in headless Edge only.
 
 ### R6. Deployment on paid hosting with our own domain — TODO
 - Paid, production-grade hosting; our own registered domain with HTTPS; no `*.vercel.app` or free tier.

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
 import { getStudentFor } from "@/lib/school/access";
 import { listApprovedMessagesFor, listMessagesFor } from "@/lib/school/messages";
+import { getAttendanceMonth, getAttendanceMonths, getChildProgress, listApprovedPlansFor } from "@/lib/school/parent-view";
 import { listPlansFor } from "@/lib/school/plans";
 import { getStudentRecords } from "@/lib/school/records";
 import { listOpenFlagsFor } from "@/lib/school/student-flags";
@@ -15,6 +16,7 @@ import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, formatDate } from "../..
 import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
 import { FlagsCard } from "./flags-card";
 import { ParentMessagesCard, TeacherMessagesCard } from "./messages-card";
+import { ParentAttendanceCard, ParentPlansCard, ParentProgressCard } from "./parent-sections";
 import { PlanCard } from "./plan-card";
 import { ProgressView } from "./progress-view";
 
@@ -47,8 +49,12 @@ async function StudentProfile({ params, searchParams }: Props) {
   const flags = isTeacher ? await listOpenFlagsFor(user, studentId) : null;
   const teacherMessages = isTeacher ? await listMessagesFor(user, studentId) : null;
   // A parent reads only approved messages about their own child (see src/lib/school/messages.ts).
-  const parentMessages = user.role === "PARENT" ? await listApprovedMessagesFor(user, studentId) : null;
-  const { done: doneKey } = await searchParams;
+  const { done: doneKey, month: requestedMonth } = await searchParams;
+  // The parent portal: only this parent's child, only approved items (src/lib/school/parent-view.ts).
+  const parentView =
+    user.role === "PARENT"
+      ? await Promise.all([listApprovedMessagesFor(user, studentId), getChildProgress(user, studentId), getAttendanceMonth(user, studentId, requestedMonth), getAttendanceMonths(user, studentId), listApprovedPlansFor(user, studentId)])
+      : null;
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
   const backHref = user.role === "ADMIN" ? "/admin/students" : user.role === "TEACHER" ? "/teacher/classes" : "/parent/children";
@@ -93,7 +99,7 @@ async function StudentProfile({ params, searchParams }: Props) {
 
         {teacherMessages ? <TeacherMessagesCard studentId={student.id} messages={teacherMessages} /> : null}
 
-        {parentMessages ? <ParentMessagesCard messages={parentMessages} /> : null}
+        {parentView ? <ParentSections studentId={student.id} view={parentView} /> : null}
 
         {records ? <ProgressView records={records} canEdit={user.role === "TEACHER"} studentId={student.id} /> : null}
 
@@ -112,5 +118,18 @@ async function StudentProfile({ params, searchParams }: Props) {
         </Card>
       </div>
     </AppShell>
+  );
+}
+
+// The parent's cards, in the order a parent is likely to want them.
+function ParentSections({ studentId, view }: { studentId: number; view: [Awaited<ReturnType<typeof listApprovedMessagesFor>>, Awaited<ReturnType<typeof getChildProgress>>, Awaited<ReturnType<typeof getAttendanceMonth>>, Awaited<ReturnType<typeof getAttendanceMonths>>, Awaited<ReturnType<typeof listApprovedPlansFor>>] }) {
+  const [messages, progress, month, months, plans] = view;
+  return (
+    <>
+      {progress ? <ParentProgressCard progress={progress} /> : null}
+      {month && months ? <ParentAttendanceCard studentId={studentId} month={month} months={months} /> : null}
+      <ParentPlansCard plans={plans} />
+      <ParentMessagesCard messages={messages} />
+    </>
   );
 }

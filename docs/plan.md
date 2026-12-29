@@ -1,6 +1,6 @@
 # Plan: database changes and build order
 
-> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4, 6 and 7 are done (the real API run of Days 6 and 7 is not tested yet).**
+> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4, 6, 7 and 8 are done (the real API run of Days 6 and 7 is not tested yet).**
 > **Build order changed on 29 December 2026:** the AI agent (Days 6 and 7) is built right after Day 4 and
 > **before** ratings (Day 5). See section 5.
 > The deployment part of Day 1 is deferred until the user has bought hosting and a domain.
@@ -128,6 +128,15 @@ its lesson), and a wrong lesson is **voided** (`lessons.voided_at`, `voided_by`)
 - Messages *(built on Day 7)* hold placeholders only. The agent's original draft is kept for the audit; a teacher's edit
   replaces `body`. Approved messages appear in the parent portal.
 
+**The parent portal (R5, Day 8).** All parent reads are in one file, `src/lib/school/parent-view.ts`; each answers
+"nothing" unless the signed-in person is a PARENT and the student is one of their linked children (a child who has left
+stays visible to their parent). What a parent sees: **current position** (surah and ayah where the latest passed new
+lesson ended), **pages and juz memorized**, **attendance by day and by month** (the month in the address,
+`?month=2026-11`; anything that is not a real month, a future month, or before the child joined means the current
+month; the last six months side by side), **approved plans only** (the last four weeks and any approved plan for weeks to
+come; a pending or rejected plan does not exist for a parent), and **approved messages** (Day 7). A parent never sees
+lessons, results, mistakes, flags, drafts, who decided, or whether a teacher edited a plan.
+
 **Ratings (N2).** Ratings are 1 to 5 with a check rule; one entry per student, period and author.
 `share_with_parent` is false by default.
 
@@ -194,7 +203,7 @@ with a report against `docs/requirements.md`. After every day the app is deploye
 | **6** (done 29 December 2026; the one real API run is NOT yet tested) | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, migration (b) (plans and plan items, flags, message changes, agent log columns), **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
 | **7** (done 30 December 2026; the real API run is NOT yet tested) | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
 | **5** (built after Days 6 and 7) | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; the ratings table (the rest of migration (b) is built with the agent, Day 6). The agent then also reads the rating numbers, and the privacy mapper test is extended to cover them | ratings saved and shown; check rules tested |
-| **8** | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
+| **8** (done 30 December 2026; fees on the parent page come with Day 9; teacher comments with Day 5) | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
 | **9** | **Fees:** charges, payments, allocation, receipts, paid/unpaid lists, parent balance and history | money tests pass (partial payments, voids, rounding) |
 | **10** | **Exams and results, certificates (PDF)**; **admin dashboard** with real totals and the activity log | totals match direct queries; certificate PDF correct |
 | **11** | **Reports** (N6: financial, attendance, academic), charts, **Excel and PDF** export | exports match the screens; access rules hold for exports |
