@@ -16,6 +16,7 @@ const NAV: Record<Role, readonly { href: string; label: string }[]> = {
   TEACHER: [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/teacher/classes", label: "My classes" },
+    { href: "/teacher/flags", label: "Flags" },
   ],
   PARENT: [
     { href: "/dashboard", label: "Dashboard" },

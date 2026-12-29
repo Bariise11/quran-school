@@ -4,13 +4,17 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
 import { getStudentFor } from "@/lib/school/access";
+import { listApprovedMessagesFor, listMessagesFor } from "@/lib/school/messages";
 import { listPlansFor } from "@/lib/school/plans";
 import { getStudentRecords } from "@/lib/school/records";
+import { listOpenFlagsFor } from "@/lib/school/student-flags";
 import { parseId } from "@/lib/school/validation";
 import { AppShell, Card, linkQuiet } from "../../_components/app-shell";
 import { Notice } from "../../_components/form-ui";
 import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, formatDate } from "../../_components/page-bits";
 import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
+import { FlagsCard } from "./flags-card";
+import { ParentMessagesCard, TeacherMessagesCard } from "./messages-card";
 import { PlanCard } from "./plan-card";
 import { ProgressView } from "./progress-view";
 
@@ -38,7 +42,12 @@ async function StudentProfile({ params, searchParams }: Props) {
   // Lessons, mistakes and attendance: teachers (own students) and administrators only.
   // A parent gets nothing here; the parent view comes later.
   const records = await getStudentRecords(user, studentId);
-  const plans = user.role === "TEACHER" ? await listPlansFor(user, studentId) : null;
+  const isTeacher = user.role === "TEACHER";
+  const plans = isTeacher ? await listPlansFor(user, studentId) : null;
+  const flags = isTeacher ? await listOpenFlagsFor(user, studentId) : null;
+  const teacherMessages = isTeacher ? await listMessagesFor(user, studentId) : null;
+  // A parent reads only approved messages about their own child (see src/lib/school/messages.ts).
+  const parentMessages = user.role === "PARENT" ? await listApprovedMessagesFor(user, studentId) : null;
   const { done: doneKey } = await searchParams;
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
@@ -78,7 +87,13 @@ async function StudentProfile({ params, searchParams }: Props) {
           ) : null}
         </Card>
 
+        {flags ? <FlagsCard studentId={student.id} flags={flags} /> : null}
+
         {plans ? <PlanCard studentId={student.id} plans={plans} /> : null}
+
+        {teacherMessages ? <TeacherMessagesCard studentId={student.id} messages={teacherMessages} /> : null}
+
+        {parentMessages ? <ParentMessagesCard messages={parentMessages} /> : null}
 
         {records ? <ProgressView records={records} canEdit={user.role === "TEACHER"} studentId={student.id} /> : null}
 

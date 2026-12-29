@@ -13,7 +13,7 @@ const all = files.map((file) => ({ file, text: readFileSync(join(DIR, file), "ut
 
 describe("the agent code can not reach anything that approves, sends or deletes", () => {
   it("finds the agent files", () => {
-    expect(files).toEqual(expect.arrayContaining(["config.ts", "facts.ts", "run.ts", "tools.ts"]));
+    expect(files).toEqual(expect.arrayContaining(["config.ts", "core.ts", "facts.ts", "flag-run.ts", "flags.ts", "message-run.ts", "run.ts", "tools.ts"]));
   });
 
   it.each(all.map((f) => [f.file, f.text]))("%s does not import approval, admin, login or message code", (_file, text) => {
@@ -23,18 +23,31 @@ describe("the agent code can not reach anything that approves, sends or deletes"
     }
   });
 
-  it.each(all.map((f) => [f.file, f.text]))("%s never deletes, and never writes an approval or a message", (_file, text) => {
+  it.each(all.map((f) => [f.file, f.text]))("%s never deletes, and never writes an approval or touches people, classes or lessons", (_file, text) => {
     expect(text).not.toMatch(/\.(delete|deleteMany)\(/);
     expect(text).not.toMatch(/\$executeRawUnsafe|\$queryRawUnsafe/);
-    // Reading "not REJECTED" is fine; WRITING a decision is not.
-    expect(text).not.toMatch(/status: "(APPROVED|REJECTED)"|decidedById|decidedAt/);
-    expect(text).not.toMatch(/prisma\.message|tx\.message|\.(user|student|class|lesson|attendance|mistake|studentGuardian|classTeacher|session)\.(create|update|upsert|delete)/);
+    // Reading approved plans or "not REJECTED" is fine; WRITING a decision (inside data: { ... }) is not.
+    expect(text).not.toMatch(/data: \{[^}]*status: "(APPROVED|REJECTED)"|decidedById|decidedAt/);
+    expect(text).not.toMatch(/\.(user|student|class|lesson|attendance|mistake|studentGuardian|classTeacher|session)\.(create|update|upsert|delete)/);
   });
 
   it("the only plan the agent creates is PENDING", () => {
     const creates = all.flatMap((f) => [...f.text.matchAll(/plan\.create\(\{ data: \{([^}]*)\}/g)].map((m) => m[1]));
     expect(creates).toHaveLength(1);
     expect(creates[0]).toContain('status: "PENDING"');
+  });
+
+  it("the only message the agent creates is PENDING, and the only flags it creates are OPEN", () => {
+    const messages = all.flatMap((f) => [...f.text.matchAll(/message\.create\(\{ data: \{([^}]*)\}/g)].map((m) => m[1]));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('status: "PENDING"');
+    const flags = all.flatMap((f) => [...f.text.matchAll(/studentFlag\.createMany\(\{ data: [^]*?\}\)\), skipDuplicates/g)]);
+    expect(flags).toHaveLength(1);
+    expect(flags[0][0]).toContain('status: "OPEN"');
+  });
+
+  it("the agent never updates a message, a plan or a flag (it only creates drafts)", () => {
+    for (const { file, text } of all) expect(text, file).not.toMatch(/\.(message|plan|planItem|studentFlag)\.(update|updateMany|upsert)\(/);
   });
 
   it("the API key is read only in config.ts, and never logged", () => {

@@ -46,6 +46,14 @@
 >   surah. A partial unique index allows one PENDING or APPROVED plan per student and week. `agent_logs` gets
 >   `input_tokens`, `output_tokens`, `duration_ms` and the status `RUNNING` (one running row per student at most).
 >   `school_settings.timezone` is now `Africa/Nairobi`. Approvals, edits and drafts write `audit_logs` rows with ids only.
+> - **Flags and parent messages (Day 7, migrations `20261229130000` and `20261229130100`):** `student_flags` (kind,
+>   severity, status OPEN, ACKNOWLEDGED or DISMISSED, the evidence as JSON computed by our code, who decided and when,
+>   the agent run that raised it) with a check rule that an open flag has no decision and a decided one has both, and a
+>   partial unique index: one OPEN flag of each kind per student. `messages` gets `kind`, `original_body` (what the AI
+>   wrote, kept for the audit) and `edited`; a length check; a partial unique index allows one PENDING draft of each
+>   kind per student. A message body holds the placeholders `{student_name}` and `{parent_name}`; the real names are
+>   never stored in it. `agent_action` gets `GENERATE_FLAGS`. Flag decisions, message edits, approvals and rejections
+>   write `audit_logs` rows with ids only.
 > - The check rules are hand-written SQL at the end of the migration file, and tested in
 >   `tests/schema-rules.test.ts`.
 > - Prisma reports the database's `restrict_violation` error (used by the append-only audit table) with a

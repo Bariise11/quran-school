@@ -1,6 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentConfig } from "@/lib/agent/config";
+import { checkStudentForFlags } from "@/lib/agent/flag-run";
+import { draftParentMessage } from "@/lib/agent/message-run";
 import { draftWeeklyPlan } from "@/lib/agent/run";
 import { prisma } from "@/lib/prisma";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
@@ -59,7 +61,20 @@ beforeAll(async () => {
   ]);
   const result = await draftWeeklyPlan(teacher, student.id, { now: NOW, client: api.client, config: CONFIG });
   expect(result.ok).toBe(true);
-  sent.requests = api.requests;
+  sent.requests = [...api.requests];
+
+  // The flag run and the message run, too. A low revision limit makes a problem pass its threshold,
+  // so the flag run really asks the API (a run with nothing to ask is skipped).
+  await prisma.schoolSettings.update({ where: { id: 1 }, data: { revisionOverdueDays: 5 } });
+  const flagApi = fakeApi([
+    message([toolUse("get_flag_candidates"), toolUse("get_progress"), toolUse("get_recent_lessons"), toolUse("get_mistakes"), toolUse("get_attendance")]),
+    message([toolUse("submit_flags", { flags: [{ kind: "REVISION_OVERDUE", severity: "LOW", quoted_number: 1 }] })]),
+  ]);
+  expect(await checkStudentForFlags(teacher, student.id, { now: NOW, client: flagApi.client, config: CONFIG })).toMatchObject({ ok: true, raised: 1, asked: true });
+  const body = "Dear {parent_name}, {student_name} has some pages to revise at home. Please let us know if we can help. Best wishes, your child's teacher";
+  const messageApi = fakeApi([message([toolUse("get_progress"), toolUse("get_attendance"), toolUse("get_flag_candidates")]), message([toolUse("submit_message", { body })])]);
+  expect(await draftParentMessage(teacher, student.id, "FALLING_BEHIND", { now: NOW, client: messageApi.client, config: CONFIG })).toMatchObject({ ok: true });
+  sent.requests.push(...flagApi.requests, ...messageApi.requests);
 });
 afterAll(disconnect);
 
@@ -79,12 +94,23 @@ describe("nothing identifying is sent to the API", () => {
     expect(all).not.toMatch(/\d{4}-\d{2}-\d{2}/); // no exact date at all
   });
 
-  it("sends the student only as a number", () => {
-    expect(sent.requests[0].messages[0].content).toMatch(/^Plan the coming school week for student \d+\.$/);
+  it("sends the student only as a number, in all three kinds of run", () => {
+    const firstMessages = sent.requests.map((r) => r.messages[0].content).filter((c, i, all) => all.indexOf(c) === i);
+    expect(firstMessages).toHaveLength(3);
+    const shapes = [/^Plan the coming school week for student \d+\.$/, /^Check student \d+ for signs of falling behind\.$/, /^Draft a caring, constructive note that the student is falling behind: [^{}]* for the parents of student \d+\.$/];
+    for (const content of firstMessages) expect(shapes.some((shape) => shape.test(String(content))), String(content)).toBe(true);
+    expect(firstMessages.join(" ")).not.toContain(SECRETS.studentName);
+  });
+
+  it("the message is saved with the placeholders, never with a name", async () => {
+    const saved = await prisma.message.findFirstOrThrow();
+    expect(saved.body).toContain("{student_name}");
+    for (const secret of Object.values(SECRETS)) expect(saved.body).not.toContain(secret);
+    expect(saved).toMatchObject({ status: "PENDING", decidedById: null });
   });
 
   it("every piece of data the agent receives is a number or a fixed category: no free text exists in it", () => {
-    const allowed = new Set(["NEW", "REVISION", "PASSED", "INCOMPLETE", "WEAK", "FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED", "NEXT_NEW", "REPEAT_WEAK", "REVISE_OVERDUE", "REVISE_RECENT", "FIX_MISTAKES"]);
+    const allowed = new Set(["NO_RECENT_LESSON", "LOW_ATTENDANCE", "REVISION_OVERDUE", "REPEATED_MISTAKES", "BEHIND_PLAN", "NEW", "REVISION", "PASSED", "INCOMPLETE", "WEAK", "FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED", "NEXT_NEW", "REPEAT_WEAK", "REVISE_OVERDUE", "REVISE_RECENT", "FIX_MISTAKES"]);
     const keys = new Set<string>();
     const strings: string[] = [];
     const walk = (value: unknown) => {
@@ -108,7 +134,7 @@ describe("nothing identifying is sent to the API", () => {
         }
       }
     }
-    expect(toolResults).toBeGreaterThanOrEqual(6);
+    expect(toolResults).toBeGreaterThanOrEqual(16); // the plan, flag and message runs together
     // Every string value is one of the fixed categories. A name, a note or a reason would show up here.
     expect(strings.filter((s) => !allowed.has(s))).toEqual([]);
     // And no field is called name, email, phone, note and so on.

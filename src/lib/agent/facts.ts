@@ -4,6 +4,7 @@ import { daysBetween, schoolToday } from "@/lib/school/dates";
 import { ayahId, planWeek, type QuranTable } from "@/lib/school/plan-rules";
 import { loadQuranTable } from "@/lib/school/quran-table";
 import { computeProgress, scanLessons, summarizeAttendance, type Progress } from "@/lib/school/progress";
+import { MISTAKE_WEEKS, computeCandidates, countPlanProgress, countRepeatedMistakes, type Candidate } from "./flags";
 
 // THE PRIVACY MAPPER. This is the only code that builds what the AI agent can see
 // (docs/plan.md, section 4). Everything it returns is an ID, a number or a fixed
@@ -31,10 +32,11 @@ export type Facts = {
   recentLessons: { daysAgo: number; type: LessonType; status: LessonStatus; surah: number; startAyah: number; endAyah: number; firstPage: number; lastPage: number; mistakes: Partial<Record<MistakeType, number>> }[];
   mistakes: { weeks: number; byType: Partial<Record<MistakeType, number>>; topPages: { page: number; count: number }[] };
   attendance: { weeks: number; present: number; late: number; absent: number; excused: number; recorded: number; ratePercent: number | null };
+  // The problems our code found (and whether each passes the school's threshold). See flags.ts.
+  flagCandidates: Candidate[];
 };
 
 const RECENT_LESSONS = 10;
-const MISTAKE_WEEKS = 8;
 const TOP_PAGES = 10;
 const MAX_OVERDUE_SHOWN = 30;
 
@@ -45,8 +47,8 @@ export type LoadedFacts = { facts: Facts; table: QuranTable; memorized: Set<numb
 export async function loadFacts(studentId: number, now: Date): Promise<LoadedFacts | null> {
   const today = await schoolToday(now);
   const [student, settings, table, lessons] = await Promise.all([
-    prisma.student.findUnique({ where: { id: studentId }, select: { dateOfBirth: true } }),
-    prisma.schoolSettings.findUniqueOrThrow({ where: { id: 1 }, select: { weekStartDay: true, schoolDays: true, revisionOverdueDays: true, attendanceWindowWeeks: true } }),
+    prisma.student.findUnique({ where: { id: studentId }, select: { dateOfBirth: true, joinedOn: true } }),
+    prisma.schoolSettings.findUniqueOrThrow({ where: { id: 1 }, select: { weekStartDay: true, schoolDays: true, revisionOverdueDays: true, attendanceWindowWeeks: true, noLessonDays: true, minAttendancePercent: true } }),
     loadQuranTable(),
     prisma.lesson.findMany({
       where: { studentId, voidedAt: null },
@@ -97,6 +99,24 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
   const attendance = summarizeAttendance(attendanceRows, today, settings.attendanceWindowWeeks);
   const week = planWeek(today, settings.weekStartDay, settings.schoolDays);
 
+  // The latest approved plan of the last two weeks: how many of its past lessons were held.
+  const approved = await prisma.plan.findFirst({
+    where: { studentId, status: "APPROVED", weekStart: { lte: today, gte: new Date(today.getTime() - 14 * 86_400_000) } },
+    orderBy: { weekStart: "desc" },
+    select: { weekStart: true, items: { select: { planDate: true, lessonType: true, surahNumber: true, startAyah: true, endAyah: true } } },
+  });
+  const recentMistakeLessons = lessons.filter((l) => ago(l.lessonDate) < MISTAKE_WEEKS * 7);
+  const flagCandidates = computeCandidates({
+    daysSinceJoined: ago(student.joinedOn),
+    lastLessonDaysAgo: progress.lastLessonOn ? ago(progress.lastLessonOn) : null,
+    noLessonDays: settings.noLessonDays,
+    attendance: { ratePercent: attendance.ratePercent, recorded: attendance.recorded, weeks: settings.attendanceWindowWeeks },
+    minAttendancePercent: settings.minAttendancePercent,
+    overdue: { pages: progress.overduePages.length, oldestDaysSinceRevised: progress.overdueAges[0] ?? null, afterDays: settings.revisionOverdueDays },
+    mistakes: { repeatedAyahs: countRepeatedMistakes(recentMistakeLessons), total: recentMistakeLessons.reduce((sum, l) => sum + l.mistakes.length, 0) },
+    plan: approved ? countPlanProgress(approved.items, lessons, approved.weekStart, today) : null,
+  });
+
   const facts: Facts = {
     studentId,
     ageYears: Math.floor(daysBetween(today, student.dateOfBirth) / 365.25),
@@ -119,6 +139,7 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
       return { daysAgo: ago(l.lessonDate), type: l.lessonType, status: l.status, surah: l.surahNumber, startAyah: l.startAyah, endAyah: l.endAyah, firstPage: pageOf(l.surahNumber, l.startAyah), lastPage: pageOf(l.surahNumber, l.endAyah), mistakes: counts };
     }),
     mistakes: { weeks: MISTAKE_WEEKS, byType, topPages: [...byPage].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, TOP_PAGES).map(([page, count]) => ({ page, count })) },
+    flagCandidates,
     attendance: { weeks: settings.attendanceWindowWeeks, present: attendance.present, late: attendance.late, absent: attendance.absent, excused: attendance.excused, recorded: attendance.recorded, ratePercent: attendance.ratePercent },
   };
   return { facts, table, memorized: memorizedAyahs, week, progress };

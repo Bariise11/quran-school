@@ -15,8 +15,8 @@ export const MISTAKE_TYPES = ["FORGOTTEN", "TAJWEED", "PRONUNCIATION", "SKIPPED"
 // People on Arabic or Persian keyboards type digits like ٣ or ۳. Turn them into 0-9 first.
 export const toAsciiDigits = (value: string) =>
   value
-    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
 
 // A day that is not in the future and not more than a month back.
 export const recordingDate = (today: Date, emptyMessage: string) =>
@@ -38,7 +38,7 @@ export const wholeNumber = (empty: string, bad: string, max: number, tooBig: str
 // "3, 7 12" becomes [3, 7, 12]. Empty means no mistakes of this kind.
 const ayahList = z.string().transform((value, ctx) => {
   const numbers = new Set<number>();
-  for (const token of toAsciiDigits(value).split(/[\s,،;]+/).filter(Boolean)) {
+  for (const token of toAsciiDigits(value).split(/[\s,\u060c;]+/).filter(Boolean)) {
     if (!/^\d{1,3}$/.test(token) || Number(token) < 1) {
       ctx.addIssue({ code: "custom", message: "Write ayah numbers separated by commas, for example 3, 7." });
       return z.NEVER;

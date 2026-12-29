@@ -322,7 +322,7 @@ describe("what the agent hands in is checked before anything is saved", () => {
     expect(api.calls()).toBe(3); // handed in three times, each time told what was wrong
     expect(await counts()).toMatchObject({ plans: 0, items: 0, logs: 1 });
     const log = await prisma.agentLog.findFirstOrThrow();
-    expect(log).toMatchObject({ status: "FAILED", planId: null, outputSummary: "no plan saved" });
+    expect(log).toMatchObject({ status: "FAILED", planId: null, outputSummary: "no result saved" });
     expect(log.errorMessage).toBeTruthy();
   });
 
@@ -354,10 +354,10 @@ describe("when the model or the API misbehaves, nothing is saved and the run is 
     ["no connection", [new Anthropic.APIConnectionError({ message: "offline" })], "api_error", /APIConnectionError/],
     ["a timeout of one call", [new Anthropic.APIConnectionTimeoutError()], "timeout", /timeout/],
     ["some other error", [new TypeError("boom: secret")], "api_error", /unexpected TypeError/],
-    ["a reply with no tool call (only text)", [message([text("Here is a plan: surah 2...")], "end_turn")], "bad_output", /without handing in a plan/],
+    ["a reply with no tool call (only text)", [message([text("Here is a plan: surah 2...")], "end_turn")], "bad_output", /without handing in a result/],
     ["a reply that was cut off", [message([toolUse("submit_plan", goodPlan)], "max_tokens")], "bad_output", /cut off or refused \(max_tokens\)/],
     ["a refusal", [message([text("I can not do that")], "refusal")], "bad_output", /refused/],
-    ["an empty reply", [message([], "end_turn")], "bad_output", /without handing in a plan/],
+    ["an empty reply", [message([], "end_turn")], "bad_output", /without handing in a result/],
   ];
 
   it.each(failing)("%s", async (_name, replies, reason, errorText) => {
@@ -365,7 +365,7 @@ describe("when the model or the API misbehaves, nothing is saved and the run is 
     expect(result).toMatchObject({ ok: false, reason });
     expect(await counts()).toMatchObject({ plans: 0, items: 0, logs: 1 });
     const log = await prisma.agentLog.findFirstOrThrow();
-    expect(log).toMatchObject({ status: "FAILED", planId: null, outputSummary: "no plan saved" });
+    expect(log).toMatchObject({ status: "FAILED", planId: null, outputSummary: "no result saved" });
     expect(log.errorMessage).toMatch(errorText);
     // The log keeps the kind and status of the error, never the server's own words.
     expect(log.errorMessage).not.toMatch(/secret/);

@@ -21,6 +21,14 @@ export const SCHOOL_DONE = {
   planItemRemoved: "The plan item was removed.",
   planApproved: "The plan was approved.",
   planRejected: "The plan was rejected. You can draft a new one.",
+  flagsRaised: "The AI check is done. The new flags are listed below.",
+  flagsNone: "The check is done: there are no new flags.",
+  flagAcknowledged: "The flag was acknowledged.",
+  flagDismissed: "The flag was dismissed.",
+  messageDrafted: "The AI drafted a message. Read it below: no parent sees it until you approve it.",
+  messageEdited: "The message was changed.",
+  messageApproved: "The message was approved. The parents can now read it in the app.",
+  messageRejected: "The message was rejected. Nothing was shown to the parents.",
 } as const;
 
 export type SchoolDoneKey = keyof typeof SCHOOL_DONE;

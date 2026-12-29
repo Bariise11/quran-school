@@ -104,9 +104,45 @@ enum PlanReason {
   @@map("plan_reason")
 }
 
+// What kind of problem a flag points at. The numbers behind it are computed by our code.
+enum FlagKind {
+  NO_RECENT_LESSON
+  LOW_ATTENDANCE
+  REVISION_OVERDUE
+  REPEATED_MISTAKES
+  BEHIND_PLAN
+
+  @@map("flag_kind")
+}
+
+enum FlagSeverity {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@map("flag_severity")
+}
+
+enum FlagStatus {
+  OPEN
+  ACKNOWLEDGED
+  DISMISSED
+
+  @@map("flag_status")
+}
+
+enum MessageKind {
+  PROGRESS_UPDATE
+  ABSENCE
+  FALLING_BEHIND
+
+  @@map("message_kind")
+}
+
 enum AgentAction {
   GENERATE_PLAN
   DRAFT_MESSAGE
+  GENERATE_FLAGS
 
   @@map("agent_action")
 }
@@ -144,7 +180,8 @@ model User {
   decidedMessages Message[]
   agentLogs       AgentLog[]
   sessions        Session[]
-  voidedLessons   Lesson[]   @relation("VoidedLessons")
+  voidedLessons   Lesson[]          @relation("VoidedLessons")
+  decidedFlags    StudentFlag[]     @relation("DecidedFlags")
 
   @@index([statusChangedById])
   @@index([status])
@@ -213,6 +250,7 @@ model Student {
   plans      Plan[]
   messages   Message[]
   agentLogs  AgentLog[]
+  flags      StudentFlag[]
 
   @@index([classId])
   @@map("students")
@@ -449,14 +487,21 @@ model PlanItem {
   @@map("plan_items")
 }
 
+// A message to the parents of one student, drafted by the AI with the placeholders
+// {student_name} and {parent_name}. Parents see it only once a teacher has approved it.
 model Message {
-  id          Int            @id @default(autoincrement())
-  studentId   Int            @map("student_id")
-  body        String
-  status      ApprovalStatus @default(PENDING)
-  decidedById Int?           @map("decided_by")
-  decidedAt   DateTime?      @map("decided_at") @db.Timestamptz(3)
-  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           Int            @id @default(autoincrement())
+  studentId    Int            @map("student_id")
+  kind         MessageKind
+  // What the parents will read (after approval). A teacher's edit replaces it.
+  body         String
+  // What the AI wrote, kept for the audit.
+  originalBody String         @map("original_body")
+  edited       Boolean        @default(false)
+  status       ApprovalStatus @default(PENDING)
+  decidedById  Int?           @map("decided_by")
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   student   Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   decidedBy User?      @relation(fields: [decidedById], references: [id], onDelete: Restrict)
@@ -466,6 +511,31 @@ model Message {
   @@index([status])
   @@index([decidedById])
   @@map("messages")
+}
+
+// "This student may be falling behind". The evidence is computed by our code; the AI only
+// chooses which of the computed problems to flag and how serious each one is.
+model StudentFlag {
+  id          Int          @id @default(autoincrement())
+  studentId   Int          @map("student_id")
+  kind        FlagKind
+  severity    FlagSeverity
+  status      FlagStatus   @default(OPEN)
+  evidence    Json
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedById Int?         @map("decided_by")
+  decidedAt   DateTime?    @map("decided_at") @db.Timestamptz(3)
+  agentLogId  Int?         @map("agent_log_id")
+
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  decidedBy User?     @relation("DecidedFlags", fields: [decidedById], references: [id], onDelete: Restrict)
+  agentLog  AgentLog? @relation(fields: [agentLogId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@index([status])
+  @@index([decidedById])
+  @@index([agentLogId])
+  @@map("student_flags")
 }
 
 // ---------- Audit log of every agent action ----------
@@ -487,10 +557,11 @@ model AgentLog {
   errorMessage  String?        @map("error_message")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  triggeredBy User     @relation(fields: [triggeredById], references: [id], onDelete: Restrict)
-  student     Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
-  plan        Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
-  message     Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  triggeredBy User          @relation(fields: [triggeredById], references: [id], onDelete: Restrict)
+  student     Student?      @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  plan        Plan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  message     Message?      @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  flags       StudentFlag[]
 
   @@index([triggeredById])
   @@index([studentId])

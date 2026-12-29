@@ -1,6 +1,6 @@
 # Plan: database changes and build order
 
-> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4 and Day 6 are done (Day 6: the real API run is not tested yet).**
+> **Status: APPROVED on 27 December 2026, with the decisions in section 7. Days 1 to 4, 6 and 7 are done (the real API run of Days 6 and 7 is not tested yet).**
 > **Build order changed on 29 December 2026:** the AI agent (Days 6 and 7) is built right after Day 4 and
 > **before** ratings (Day 5). See section 5.
 > The deployment part of Day 1 is deferred until the user has bought hosting and a domain.
@@ -106,10 +106,26 @@ its lesson), and a wrong lesson is **voided** (`lessons.voided_at`, `voided_by`)
   (written before the call as RUNNING, so the limit holds when runs start together). Teachers of the student
   review, edit, remove items, approve or reject; only a pending plan can change; approval records who and when.
   Admins can read a plan but not start or decide one yet.
-- Flags: the **code** computes the numbers (days since last lesson, attendance rate, mistake counts,
+- **The flag agent (Day 7):** our code (`src/lib/agent/flags.ts`) computes five kinds of problem from the records and
+  the school's thresholds: no lesson for 7+ days, attendance under 75% (over at least 4 marked days), pages overdue
+  for revision, the same mistake on 3+ ayahs in different lessons, and 2+ lessons of the approved plan not held.
+  The agent reads them (`get_flag_candidates`) and chooses which **crossed** ones to flag and how serious (LOW,
+  MEDIUM, HIGH). It must quote each problem's main number exactly, and what is saved is **our** evidence, never its
+  numbers. If nothing passes a threshold, no API call is made. One OPEN flag per kind per student. The teacher
+  acknowledges or dismisses each flag. "Dropping performance" needs ratings (Day 5) and is not built.
+- **The message agent (Day 7):** drafts one message (progress update, absence or falling behind) with only the
+  placeholders `{student_name}` and `{parent_name}`. Checks before saving: known placeholders only; must name the child;
+  no email, web address, phone number or long number; English only (no Arabic script, so no Quran text); every
+  number in it must be one of the student's recorded numbers; 40 to 700 characters. It is saved PENDING, with the
+  AI's original text kept. The teacher edits (placeholders and length only are checked), approves or rejects.
+  **The approval rule:** a parent can read only APPROVED messages about their own child, only if marked to receive
+  messages (`listApprovedMessagesFor`, the only parent-side read), with the real names filled in at that moment.
+  Nothing is e-mailed or texted; "approved" means "visible in the app". Approval needs at least one active parent
+  linked to receive messages. All three kinds of run share the same limits, log and daily count.
+- Flags *(built on Day 7, table `student_flags`)*: the **code** computes the numbers (days since last lesson, attendance rate, mistake counts,
   pages behind the plan). The agent decides which students to flag and why; the numbers it quotes are
   checked against the computed ones, so it cannot invent evidence.
-- Messages hold placeholders only. The agent's original draft is kept for the audit; a teacher's edit
+- Messages *(built on Day 7)* hold placeholders only. The agent's original draft is kept for the audit; a teacher's edit
   replaces `body`. Approved messages appear in the parent portal.
 
 **Ratings (N2).** Ratings are 1 to 5 with a check rule; one entry per student, period and author.
@@ -176,7 +192,7 @@ with a report against `docs/requirements.md`. After every day the app is deploye
 | **3** (done 28 December 2026, with a change-password page for every role) | Admin: **classes, students, parent-child links, teacher assignment**; the scoped-access helpers; an **authorization matrix test** (each role against each kind of record) | teacher sees only own classes, parent only own children, proven by tests |
 | **4** (done 29 December 2026) | Teacher: **attendance**, **lesson entry** (ayah range; pages and juz come from the reference table), **mistakes**, a lesson can be **voided**, **progress view** (computed from the lessons, see section 3) | a lesson updates pages and juz progress; a teacher sees only own classes, proven by tests |
 | **6** (done 29 December 2026; the one real API run is NOT yet tested) | **Agent 1:** the privacy mapper (the only code that builds the agent's input), read-only functions, migration (b) (plans and plan items, flags, message changes, agent log columns), **weekly plan** generation, output validation, approval screen, logging | a plan is drafted, validated, approved or rejected; no names reach the API (tested) |
-| **7** (built after Day 6) | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
+| **7** (done 30 December 2026; the real API run is NOT yet tested) | **Agent 2:** **flags** (computed numbers, agent reasons), **parent message drafts** with placeholders, teacher edit and approve, cost and error limits, end-to-end tests of the approval rule | nothing reaches a parent before approval, proven by tests; failures save nothing |
 | **5** (built after Days 6 and 7) | **Ratings and notes** (daily/weekly, share with parent); teacher home screen; the ratings table (the rest of migration (b) is built with the agent, Day 6). The agent then also reads the rating numbers, and the privacy mapper test is extended to cover them | ratings saved and shown; check rules tested |
 | **8** | **Parent portal:** children, attendance, progress, approved plan, shared comments, approved messages | a parent sees only their children; tests for every page |
 | **9** | **Fees:** charges, payments, allocation, receipts, paid/unpaid lists, parent balance and history | money tests pass (partial payments, voids, rounding) |

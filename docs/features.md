@@ -69,7 +69,11 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | Plan review: the student's teachers see the draft with pages and juz, change or remove items (same ayah checks), approve or reject; approval records who and when; only a pending plan can change; one open plan per student and week | BUILT |
 | Agent safety and limits: no names or free text reach the API (tested by searching everything sent); no tool can approve, send, edit people or delete; 8 calls, 90 seconds and 3 refused plans per run; 30 runs per rolling 24 hours (`AGENT_MAX_RUNS_PER_DAY`); every run logged with status, model, tokens and time; API errors, timeouts and bad output save nothing | BUILT |
 | School time zone Africa/Nairobi | BUILT |
-| Automated tests (1,021) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Flags (Day 7): our code finds five kinds of problem against the school's limits; the agent flags the ones that matter and rates them, quoting our numbers (checked); the evidence saved is ours; the teacher acknowledges or dismisses; a Flags page and a card on each student; nothing is sent to anyone | BUILT, fake API only |
+| Parent message drafts (Day 7): the agent writes with `{student_name}` and `{parent_name}` only; refused if it has another placeholder, contact details, Arabic, or a number not in the student's records; saved PENDING with the AI's text kept; the teacher edits, approves or rejects | BUILT, fake API only |
+| The approval rule (Day 7): a parent reads only APPROVED messages about their own child (and only if marked to receive messages), with names filled in at reading time; pending and rejected drafts are invisible; an approved message can not be changed; proven by tests | BUILT |
+| Parent view of approved messages on the child's page (a first part of R5) | BUILT |
+| Automated tests (1,195) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -113,7 +117,7 @@ it again); the attendance form starts everyone as Present until the teacher save
 recent lessons; the teacher's class page shows today's marks but no class-wide progress table; an administrator can read
 the records but not enter them; parents do not see lessons yet (Day 8). Tested in headless Edge only.
 
-### R4. AI agent (the core) — PARTLY BUILT (weekly plans: Day 6; flags and parent messages: Day 7)
+### R4. AI agent (the core) — BUILT (weekly plans: Day 6; flags and parent messages: Day 7), with the fake API only
 - **Plans** each student's new memorization and revision for the coming week, using their real
   history (progress, mistakes, attendance, ratings).
 - **Flags** students who are falling behind (behind on memorization, revision overdue, low
@@ -136,6 +140,16 @@ not be confirmed, so it is not set (`AGENT_MODEL` changes it). **Known limits:**
 whole-class run); the agent does not read ratings yet (Day 5); admins can read a plan but not start or decide one; a teacher
 can edit and remove plan items but not add one; the plan is not shown to parents yet (Day 8); the run limit is school-wide, not
 per teacher; a run takes several seconds and the page waits for it (up to 90 seconds); flags and parent messages are Day 7.
+
+**Built on Day 7 (flags and parent messages):** see `docs/plan.md` section 3. **NOT tested: a real call to the Claude API**, for the
+flag and the message runs either. **Known limits:** "dropping performance" needs ratings (Day 5) and is not built; a flag or message
+is made for one student at a time (no whole-class run); the message agent can quote only numbers that are in the student's
+records, but it can not check that its sentences are *true*, so a teacher must read every draft; the AI might write
+transliterated Quran text in English letters, which no check can detect (the teacher's review is the only guard, and the
+prompt forbids it); a message goes to every parent marked to receive messages and the teacher can not choose one;
+nothing is e-mailed or texted (parents read approved messages in the app; e-mail and SMS are the optional O1); the
+teacher can not write a message from scratch, only edit a draft; a flag's checks use a minimum of 4 marked days and
+3 repeated ayahs or 2 missed lessons, which are fixed in the code, not settings.
 
 ### R5. Parent portal — TODO
 - Parents see only their linked children: attendance, memorization progress (pages and juz), the
