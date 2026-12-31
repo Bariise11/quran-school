@@ -12,7 +12,7 @@ import { Badge, BackLink, Loading, formatDate } from "../../../_components/page-
 import { ButtonForm } from "../../../_components/button-form";
 import { SCHOOL_DONE, isSchoolDoneKey } from "../../../school-messages";
 import { reactivateStudentAction, unlinkGuardianAction } from "../actions";
-import { LeaveStudentForm, LinkParentForm, MoveStudentForm, StudentForm } from "../student-forms";
+import { LeaveStudentForm, LinkParentForm, MoveStudentForm, NewParentForm, StudentForm } from "../student-forms";
 
 export const metadata: Metadata = { title: "Student" };
 
@@ -122,7 +122,10 @@ async function StudentDetails({ params, searchParams }: Props) {
               ))}
             </ul>
           )}
-          <h3 className="mb-3 font-medium">Link a parent</h3>
+          <h3 className="mb-3 font-medium">Add a new parent</h3>
+          <p className="mb-4 text-sm text-muted">Use this when the parent has no account yet. It creates the account and links it to this student.</p>
+          <NewParentForm studentId={student.id} />
+          <h3 className="mt-8 mb-3 border-t border-line pt-6 font-medium">Link a parent who already has an account</h3>
           <LinkParentForm studentId={student.id} parents={parents} />
         </Card>
 

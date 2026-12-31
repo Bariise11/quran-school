@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { nameSchema, text } from "@/lib/users/validation";
+import { emailSchema, newPasswordSchema } from "@/lib/auth/schemas";
+import { nameSchema, phoneSchema, text } from "@/lib/users/validation";
 
 // Input rules for classes, students and the links between people. Every rule
 // runs on the server; the screens only show the messages.
@@ -73,7 +74,20 @@ export const guardianSchema = z.object({
   relationship: z.enum(GUARDIAN_RELATIONSHIPS, { error: "Choose how this person is related." }),
 });
 
-export const teacherRoleSchema = z.enum(TEACHER_ROLES, { error: "Choose Main teacher or Assistant." });
+// A parent typed in while adding a student: a new PARENT account. The field
+// names start with "parent" so they never clash with the student's own name.
+export const newParentSchema = z
+  .object({
+    parentName: nameSchema,
+    parentEmail: emailSchema,
+    parentPhone: phoneSchema,
+    relationship: guardianSchema.shape.relationship,
+    parentPassword: newPasswordSchema,
+    parentConfirmPassword: z.string(),
+  })
+  .refine((value) => value.parentPassword === value.parentConfirmPassword, { message: "The two passwords are not the same.", path: ["parentConfirmPassword"] });
+
+export const teacherRoleSchema =z.enum(TEACHER_ROLES, { error: "Choose Main teacher or Assistant." });
 
 // A record number from a form field or an address (text), or from code (a
 // number): digits only, above zero.

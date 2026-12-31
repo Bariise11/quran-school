@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assignTeacherAction, classActiveAction, createClassAction, renameClassAction, unassignTeacherAction } from "@/app/admin/classes/actions";
-import { createStudentAction, leaveStudentAction, linkGuardianAction, moveStudentAction, reactivateStudentAction, unlinkGuardianAction, updateStudentAction } from "@/app/admin/students/actions";
+import { addNewParentAction, createStudentAction, leaveStudentAction, linkGuardianAction, moveStudentAction, reactivateStudentAction, unlinkGuardianAction, updateStudentAction } from "@/app/admin/students/actions";
 import { createSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/generated/prisma/enums";
@@ -143,13 +143,45 @@ describe("what an administrator can do through the actions", () => {
 
     const wrong = await createStudentAction({}, form({ ...studentFields, dateOfBirth: "2030-01-01", classId: String(c.id) }));
     expect(wrong.fieldErrors?.dateOfBirth).toBeTruthy();
-    expect(wrong.values).toEqual({ ...studentFields, dateOfBirth: "2030-01-01", classId: String(c.id) });
+    expect(wrong.values).toMatchObject({ ...studentFields, dateOfBirth: "2030-01-01", classId: String(c.id) });
 
     await expect(createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id) }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
     const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" } });
 
     await expect(linkGuardianAction({}, form({ studentId: String(bilal.id), parentId: String(p.id), relationship: "FATHER" }))).rejects.toThrow(`NEXT_REDIRECT:/admin/students/${bilal.id}?done=parentLinked`);
     expect(await prisma.studentGuardian.findMany()).toMatchObject([{ studentId: bilal.id, parentId: p.id, relationship: "FATHER", isPrimary: true }]);
+  });
+
+  it("adds a student with a new parent typed in, and never sends a password back to the form", async () => {
+    await signInAs("ADMIN");
+    const { c } = await world();
+    const parent = { parentMode: "new", parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "+252 61 555 0100", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
+
+    const wrong = await createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id), ...parent, parentConfirmPassword: "different 1234567" }));
+    expect(wrong.fieldErrors?.parentConfirmPassword).toBeTruthy();
+    expect(wrong.values).toMatchObject({ parentMode: "new", parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid" });
+    expect(JSON.stringify(wrong)).not.toContain("password 123");
+    expect(JSON.stringify(wrong)).not.toContain("different");
+    expect(await prisma.student.count({ where: { fullName: "Bilal Yusuf" } })).toBe(0);
+
+    await expect(createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id), ...parent }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
+    const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" }, include: { guardians: { include: { parent: true } } } });
+    expect(bilal.guardians).toMatchObject([{ relationship: "MOTHER", isPrimary: true, parent: { fullName: "Fatima Yusuf", email: "fatima@example.invalid", role: "PARENT", status: "ACTIVE" } }]);
+  });
+
+  it("adds a new parent from the student's page, and only an administrator can", async () => {
+    const { s } = await world();
+    const fields = { studentId: String(s.id), parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
+
+    await signInAs("TEACHER");
+    await expect(addNewParentAction({}, form(fields))).rejects.toThrow();
+    expect(await prisma.studentGuardian.count()).toBe(0);
+
+    await signInAs("ADMIN");
+    const wrong = await addNewParentAction({}, form({ ...fields, parentEmail: "nope" }));
+    expect(wrong.fieldErrors?.parentEmail).toBeTruthy();
+    await expect(addNewParentAction({}, form(fields))).rejects.toThrow(`NEXT_REDIRECT:/admin/students/${s.id}?done=parentCreated`);
+    expect(await prisma.studentGuardian.count()).toBe(1);
   });
 
   it("marks a student as left and reactivates them, and a missing reason is a field error", async () => {

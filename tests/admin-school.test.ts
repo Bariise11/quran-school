@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role, UserStatus } from "@/generated/prisma/enums";
+import { verifyPassword } from "@/lib/auth/password";
 import {
+  addNewParent,
   assignTeacher,
   createClass,
   createStudent,
@@ -368,6 +370,117 @@ describe("students", () => {
     await setClassActive(a.id, c.id, true);
     expect((await reactivateStudent(a.id, s.id)).ok).toBe(true);
     expect(await prisma.student.findUniqueOrThrow({ where: { id: s.id } })).toMatchObject({ isActive: true, leftOn: null, leftReason: null });
+  });
+});
+
+describe("adding a student together with a parent", () => {
+  const newParent = {
+    mode: "new" as const,
+    parentName: "Fatima Yusuf",
+    parentEmail: "Fatima@Example.invalid",
+    parentPhone: "+252 61 555 0100",
+    relationship: "MOTHER",
+    parentPassword: "a long password 123",
+    parentConfirmPassword: "a long password 123",
+  };
+
+  it("creates the student, a signed-in-ready parent account and the main-contact link together", async () => {
+    const a = await admin();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: newParent }, null, NOW);
+    expect(result.ok).toBe(true);
+
+    const account = await prisma.user.findFirstOrThrow({ where: { role: "PARENT" } });
+    expect(account).toMatchObject({ fullName: "Fatima Yusuf", email: "fatima@example.invalid", phone: "+252 61 555 0100", status: "ACTIVE" });
+    expect(await verifyPassword("a long password 123", account.passwordHash)).toBe(true);
+    expect(account.passwordHash).not.toContain("long password");
+    const link = await prisma.studentGuardian.findFirstOrThrow();
+    expect(link).toMatchObject({ parentId: account.id, relationship: "MOTHER", isPrimary: true });
+    expect(await audit()).toEqual(["STUDENT_CREATED", "USER_CREATED", "GUARDIAN_LINKED"]);
+    expect(JSON.stringify(await prisma.auditLog.findMany())).not.toContain("Fatima");
+    expect(JSON.stringify(await prisma.auditLog.findMany())).not.toContain("long password");
+  });
+
+  it("links a parent account that already exists", async () => {
+    const a = await admin();
+    const p = await parent();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: { mode: "existing", parentId: String(p.id), relationship: "FATHER" } }, null, NOW);
+    expect(result.ok).toBe(true);
+    expect(await prisma.studentGuardian.findFirstOrThrow()).toMatchObject({ parentId: p.id, relationship: "FATHER", isPrimary: true });
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(1);
+  });
+
+  it("adds only the student when no parent is given", async () => {
+    const a = await admin();
+    const c = await makeClass();
+    expect((await createStudent(a.id, { ...studentData, classId: c.id, parent: { mode: "none" } }, null, NOW)).ok).toBe(true);
+    expect(await prisma.studentGuardian.count()).toBe(0);
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(0);
+  });
+
+  it.each([
+    ["no parent name", { parentName: "" }, "parentName"],
+    ["an email that is not an email", { parentEmail: "not-an-email" }, "parentEmail"],
+    ["a phone with letters", { parentPhone: "call me" }, "parentPhone"],
+    ["a short password", { parentPassword: "short", parentConfirmPassword: "short" }, "parentPassword"],
+    ["two different passwords", { parentConfirmPassword: "something else 123" }, "parentConfirmPassword"],
+    ["no relationship", { relationship: "" }, "relationship"],
+  ])("refuses %s and saves neither the student nor the parent", async (_name, over, field) => {
+    const a = await admin();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: { ...newParent, ...over } }, null, NOW);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_input" });
+    if (!result.ok && result.reason === "invalid_input") expect(Object.keys(result.fieldErrors)).toContain(field);
+    expect(await prisma.student.count()).toBe(0);
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(0);
+  });
+
+  it("shows the student's mistakes and the parent's mistakes together", async () => {
+    const a = await admin();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, name: "", classId: c.id, parent: { ...newParent, parentName: "" } }, null, NOW);
+    if (result.ok || result.reason !== "invalid_input") throw new Error("expected invalid input");
+    expect(Object.keys(result.fieldErrors).sort()).toEqual(["name", "parentName"]);
+  });
+
+  it("refuses an email another account uses, shows it under the email field, and saves nothing", async () => {
+    const a = await admin();
+    await parent("fatima@example.invalid");
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: newParent }, null, NOW);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_input", fieldErrors: { parentEmail: [expect.stringContaining("already uses")] } });
+    expect(await prisma.student.count()).toBe(0);
+  });
+
+  it("refuses an existing account that is not an active parent, and saves nothing", async () => {
+    const a = await admin();
+    const t = await teacher();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: { mode: "existing", parentId: t.id, relationship: "MOTHER" } }, null, NOW);
+    expect(result).toMatchObject({ ok: false, reason: "invalid_input", fieldErrors: { parentId: expect.any(Array) } });
+    expect(await prisma.student.count()).toBe(0);
+    expect(await prisma.studentGuardian.count()).toBe(0);
+  });
+
+  it("adds a new parent to a student who already has one, without taking over the main contact", async () => {
+    const a = await admin();
+    const first = await parent();
+    const s = await makeStudent((await makeClass()).id);
+    await linkGuardian(a.id, s.id, first.id, { relationship: "MOTHER", isPrimary: true });
+    const result = await addNewParent(a.id, s.id, { ...newParent, relationship: "FATHER", parentEmail: "father@example.invalid" }, null, NOW);
+    expect(result.ok).toBe(true);
+    const links = await prisma.studentGuardian.findMany({ orderBy: { createdAt: "asc" } });
+    expect(links.map((l) => [l.relationship, l.isPrimary])).toEqual([["MOTHER", true], ["FATHER", false]]);
+  });
+
+  it("refuses to add a parent to a student that does not exist, and only for an administrator", async () => {
+    const a = await admin();
+    expect(await addNewParent(a.id, 999999, newParent, null, NOW)).toMatchObject({ ok: false, reason: "not_found" });
+    const t = await teacher();
+    const s = await makeStudent((await makeClass()).id);
+    expect(await addNewParent(t.id, s.id, newParent, null, NOW)).toMatchObject({ ok: false, reason: "not_allowed" });
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(0);
   });
 });
 

@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { ClassTeacherRole, GuardianRelationship } from "@/generated/prisma/enums";
-import { Refused, invalid, runAsAdmin, type AdminResult, type Tx } from "@/lib/admin-tx";
+import { Refused, invalid, runAsAdmin, type AdminResult, type FieldErrors, type Tx } from "@/lib/admin-tx";
 import { writeAudit } from "@/lib/audit";
+import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
 import { text } from "@/lib/users/validation";
 import type { Who } from "./access";
-import { classNameSchema, guardianSchema, leavingSchema, parseId, studentDetailsSchema, teacherRoleSchema } from "./validation";
+import { classNameSchema, guardianSchema, leavingSchema, newParentSchema, parseId, studentDetailsSchema, teacherRoleSchema } from "./validation";
 
 // What an administrator can do with classes, students, teacher assignment and
 // parent-child links. Every change runs through runAsAdmin (src/lib/admin-tx.ts):
@@ -146,29 +147,134 @@ export async function unassignTeacher(actorId: number, classId: number, teacherI
 
 export type StudentInput = { name: unknown; dateOfBirth: unknown; joinedOn: unknown };
 
+// The parent typed in with the new-parent fields (a new PARENT account).
+export type NewParentInput = {
+  parentName: unknown;
+  parentEmail: unknown;
+  parentPhone: unknown;
+  relationship: unknown;
+  parentPassword: unknown;
+  parentConfirmPassword: unknown;
+};
+
+// What to do about a parent while adding a student: nothing, link an account
+// that already exists, or make a new parent account.
+export type ParentChoice = { mode: "none" } | { mode: "existing"; parentId: unknown; relationship: unknown } | ({ mode: "new" } & NewParentInput);
+
+const parseNewParent = (input: NewParentInput) =>
+  newParentSchema.safeParse({
+    parentName: text(input.parentName),
+    parentEmail: text(input.parentEmail),
+    parentPhone: text(input.parentPhone),
+    relationship: text(input.relationship),
+    parentPassword: text(input.parentPassword),
+    parentConfirmPassword: text(input.parentConfirmPassword),
+  });
+type NewParent = z.infer<typeof newParentSchema> & { passwordHash: string };
+
+const EMAIL_TAKEN = { reason: "email_taken", message: "Another account already uses this email address." } as const;
+
+// Makes the parent's sign-in account (active at once: the admin is the approval,
+// and tells the parent the password) and links it to the student. The first
+// parent of a student is the main contact.
+async function createAndLinkParent(tx: Tx, actorId: number, studentId: number, parent: NewParent, ip: string | null, now: Date) {
+  if (await tx.user.findUnique({ where: { email: parent.parentEmail }, select: { id: true } })) {
+    throw new Refused("email_taken", EMAIL_TAKEN.message, { parentEmail: [EMAIL_TAKEN.message] });
+  }
+  const user = await tx.user.create({
+    data: { fullName: parent.parentName, email: parent.parentEmail, phone: parent.parentPhone, role: "PARENT", passwordHash: parent.passwordHash, status: "ACTIVE", statusChangedAt: now, statusChangedById: actorId },
+    select: { id: true },
+  });
+  await writeAudit(tx, { actorId, action: "USER_CREATED", entityType: "user", entityId: user.id, summary: "Created a PARENT account", ip });
+  const isPrimary = (await tx.studentGuardian.count({ where: { studentId } })) === 0;
+  await tx.studentGuardian.create({ data: { studentId, parentId: user.id, relationship: parent.relationship, isPrimary } });
+  await writeAudit(tx, {
+    actorId,
+    action: "GUARDIAN_LINKED",
+    entityType: "student_guardian",
+    entityId: `${studentId}:${user.id}`,
+    summary: "Linked a parent to a student",
+    details: { studentId, parentId: user.id, relationship: parent.relationship, isPrimary },
+    ip,
+  });
+}
+
 export async function createStudent(
   actorId: number,
-  input: StudentInput & { classId: unknown },
+  input: StudentInput & { classId: unknown; parent?: ParentChoice },
   ip: string | null = null,
   now: Date = new Date(),
 ): Promise<AdminResult<{ studentId: number }>> {
+  const choice: ParentChoice = input.parent ?? { mode: "none" };
   const parsed = studentDetailsSchema(now).safeParse({ name: text(input.name), dateOfBirth: text(input.dateOfBirth), joinedOn: text(input.joinedOn) });
-  if (!parsed.success) return invalid(parsed.error);
   const classId = parseId(input.classId);
-  if (!classId) return { ok: false, reason: "invalid_input", fieldErrors: { classId: ["Choose a class."] } };
+  const newParent = choice.mode === "new" ? parseNewParent(choice) : null;
+  const existingId = choice.mode === "existing" ? parseId(choice.parentId) : null;
+  const existingRelationship = choice.mode === "existing" ? guardianSchema.safeParse({ relationship: text(choice.relationship) }) : null;
+
+  // Show every mistake at once, student and parent together.
+  const fieldErrors: FieldErrors = {
+    ...(parsed.success ? {} : z.flattenError(parsed.error).fieldErrors),
+    ...(classId ? {} : { classId: ["Choose a class."] }),
+    ...(newParent && !newParent.success ? z.flattenError(newParent.error).fieldErrors : {}),
+    ...(choice.mode === "existing" && !existingId ? { parentId: ["Choose a parent."] } : {}),
+    ...(existingRelationship && !existingRelationship.success ? { relationship: z.flattenError(existingRelationship.error).fieldErrors.relationship } : {}),
+  };
+  if (!parsed.success || !classId || Object.keys(fieldErrors).length > 0) return { ok: false, reason: "invalid_input", fieldErrors };
   const data = parsed.data;
+  // Hash outside the transaction: it is slow on purpose, and the lock is held meanwhile.
+  const parent: NewParent | null = newParent?.success ? { ...newParent.data, passwordHash: await hashPassword(newParent.data.parentPassword) } : null;
 
-  return runAsAdmin(actorId, async (tx) => {
-    const found = await tx.class.findUnique({ where: { id: classId }, select: { isActive: true } });
-    if (!found?.isActive) throw new Refused("invalid_target", "Choose an active class.");
+  return runAsAdmin(
+    actorId,
+    async (tx) => {
+      const found = await tx.class.findUnique({ where: { id: classId }, select: { isActive: true } });
+      if (!found?.isActive) throw new Refused("invalid_target", "Choose an active class.");
+      if (existingId) {
+        const account = await tx.user.findUnique({ where: { id: existingId }, select: { role: true, status: true } });
+        if (account?.role !== "PARENT" || account.status !== "ACTIVE") throw new Refused("invalid_target", "Choose an active parent account.", { parentId: ["Choose an active parent account."] });
+      }
 
-    const created = await tx.student.create({
-      data: { fullName: data.name, dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn, classId },
-      select: { id: true },
-    });
-    await writeAudit(tx, { actorId, action: "STUDENT_CREATED", entityType: "student", entityId: created.id, summary: "Added a student", details: { classId }, ip });
-    return { studentId: created.id };
-  });
+      const created = await tx.student.create({
+        data: { fullName: data.name, dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn, classId },
+        select: { id: true },
+      });
+      await writeAudit(tx, { actorId, action: "STUDENT_CREATED", entityType: "student", entityId: created.id, summary: "Added a student", details: { classId }, ip });
+
+      if (parent) await createAndLinkParent(tx, actorId, created.id, parent, ip, now);
+      if (existingId && existingRelationship?.success) {
+        await tx.studentGuardian.create({ data: { studentId: created.id, parentId: existingId, relationship: existingRelationship.data.relationship, isPrimary: true } });
+        await writeAudit(tx, {
+          actorId,
+          action: "GUARDIAN_LINKED",
+          entityType: "student_guardian",
+          entityId: `${created.id}:${existingId}`,
+          summary: "Linked a parent to a student",
+          details: { studentId: created.id, parentId: existingId, relationship: existingRelationship.data.relationship, isPrimary: true },
+          ip,
+        });
+      }
+      return { studentId: created.id };
+    },
+    EMAIL_TAKEN,
+  );
+}
+
+// From the student's page: a parent who has no account yet.
+export async function addNewParent(actorId: number, studentId: number, input: NewParentInput, ip: string | null = null, now: Date = new Date()): Promise<AdminResult> {
+  const parsed = parseNewParent(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const parent: NewParent = { ...parsed.data, passwordHash: await hashPassword(parsed.data.parentPassword) };
+
+  return runAsAdmin(
+    actorId,
+    async (tx) => {
+      if (!(await tx.student.findUnique({ where: { id: studentId }, select: { id: true } }))) throw new Refused("not_found", "This student does not exist.");
+      await createAndLinkParent(tx, actorId, studentId, parent, ip, now);
+      return {};
+    },
+    EMAIL_TAKEN,
+  );
 }
 
 export async function updateStudent(actorId: number, studentId: number, input: StudentInput, ip: string | null = null, now: Date = new Date()): Promise<AdminResult<{ changed: string[] }>> {
