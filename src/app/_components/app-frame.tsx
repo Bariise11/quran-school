@@ -40,23 +40,23 @@ export function AppFrame({ sidebar, userMenu, title, wide, children }: { sidebar
       </aside>
 
       <div className="flex min-h-dvh flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-background/90 px-4 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={() => setOpenOn(pathname)}
             aria-label="Open the menu"
             aria-expanded={open}
             aria-controls="side-menu"
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-field text-foreground transition hover:bg-line/50 focus-visible:outline-2 focus-visible:outline-ring lg:hidden"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-field text-foreground transition hover:bg-line/50 focus-visible:outline-2 focus-visible:outline-ring lg:hidden"
           >
             <MenuIcon />
           </button>
           {/* A paragraph, not a heading: every page has its own main heading. */}
-          <p className="min-w-0 flex-1 truncate font-heading text-xl font-semibold tracking-tight">{title}</p>
+          <p className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">{title}</p>
           {userMenu}
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main className="flex-1 px-4 py-5 sm:px-6 sm:py-6">
           <div className={`mx-auto w-full ${wide ? "max-w-[96rem]" : "max-w-3xl"}`}>{children}</div>
         </main>
       </div>

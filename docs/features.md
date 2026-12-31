@@ -78,7 +78,7 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | "Share with parent" (Day 5): a note and its ratings are private unless the teacher ticks the box; a shared entry appears to the parent under "Teacher comments"; nothing private or voided ever does | BUILT |
 | The AI reads rating numbers only (averages and the latest entries); it never reads a note, private or shared (the code selects none, and tests search everything sent); a sixth flag, "performance is dropping", from the ratings | BUILT, fake API only |
 | App redesign, step 1 of 3 (30 December 2026): a fixed green side menu with icons (a drawer on phones), a top bar with the page title and a user menu (change password, sign out), full-width content, and a new administrator dashboard (stat cards, today's attendance by class, open flags, recent activity, quick actions, empty states). Every signed-in page already sits in the new frame; their own content is **not** redesigned yet and waits for approval. Screenshots: `docs/design-review/step-1/` | BUILT, awaiting approval |
-| Automated tests (1,356) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Automated tests (1,386) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 

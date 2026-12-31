@@ -1,67 +1,83 @@
 @import "tailwindcss";
 
 /*
-  Colours: deep green, warm cream and soft gold.
-  Every text and control pair below is checked by tests/contrast.test.ts
-  (WCAG: 4.5:1 for text, 3:1 for borders and focus rings), in light and dark.
+  Colours: a dark green menu, off-white pages, white cards, deep green buttons and soft gold.
+  The values come from the school design the owner chose (written there in OKLCH, converted here to
+  hex so that tests/contrast.test.ts can read them). Every text and control pair below is checked by
+  that test (WCAG: 4.5:1 for text, 3:1 for borders, focus rings and chart marks), in light and dark.
 */
 :root {
   color-scheme: light dark;
 
-  --background: #f8f3e6; /* warm cream page */
-  --surface: #fffcf3; /* cards and inputs */
-  --foreground: #17251e; /* main text */
-  --muted: #556359; /* secondary text */
-  --line: #ddd4bb; /* soft dividers */
-  --field: #6b7d73; /* input borders */
+  --background: #fbfaf7; /* off-white page */
+  --surface: #ffffff; /* cards, tables and inputs */
+  --foreground: #121e18; /* main text */
+  --muted: #5a675f; /* secondary text */
+  --line: #e0e2db; /* soft dividers and card edges */
+  --field: #7c8a82; /* input borders */
 
-  --brand: #0f4c3a; /* deep green panels and bars */
-  --brand-foreground: #fbf6e8; /* text on green */
-  --brand-muted: #c9dccf; /* softer text on green */
+  --brand: #062e1d; /* the dark green menu */
+  --brand-foreground: #f1f3eb; /* text on the menu */
+  --brand-muted: #c8d5ca; /* menu links */
+  --brand-accent: #194430; /* the current and hovered menu link */
 
-  --primary: #0f4c3a; /* main button */
-  --primary-hover: #0b3b2d;
-  --primary-foreground: #fbf6e8;
+  --primary: #0c5537; /* main button */
+  --primary-hover: #004429;
+  --primary-foreground: #fbfaf7;
 
-  --gold: #c9a24a; /* decoration only */
-  --gold-text: #74530f; /* gold text on cream */
-  --pill: #f1e4b8;
-  --pill-text: #5a410b;
+  --gold: #d0a43a; /* decoration only */
+  --gold-text: #6f4f07; /* gold text on a light page */
+  --pill: #e8f1e9; /* soft green tag */
+  --pill-text: #0a3723;
 
-  --danger: #a8200f;
-  --danger-bg: #fdecea;
-  --danger-line: #f0b4ad;
+  --danger: #c9000c;
+  --danger-bg: #fff0ee;
+  --danger-line: #fdc9c4;
 
-  --ring: #0f4c3a; /* focus */
+  --ring: #31835d; /* focus */
+
+  /* chart marks */
+  --chart-1: #1a6444;
+  --chart-2: #b48c2b;
+  --chart-3: #0d9298;
+  --chart-4: #b94739;
+  --chart-5: #5d6080;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b1410;
-    --surface: #111e18;
-    --foreground: #ece9dc;
-    --muted: #a5b5ab;
-    --line: #263a30;
-    --field: #6f8b7c;
+    --background: #09120e;
+    --surface: #0f1b16;
+    --foreground: #efefe9;
+    --muted: #9ca89e;
+    --line: #272e2b;
+    --field: #778c80;
 
-    --brand: #0d3b2d;
-    --brand-foreground: #f5efd8;
-    --brand-muted: #bcd2c4;
+    --brand: #071a13;
+    --brand-foreground: #efefe9;
+    --brand-muted: #b5c2b7;
+    --brand-accent: #142f24;
 
-    --primary: #efe8d0;
-    --primary-hover: #fbf5e0;
-    --primary-foreground: #0d3b2d;
+    --primary: #57bc8a;
+    --primary-hover: #6bcf9d;
+    --primary-foreground: #02130c;
 
-    --gold: #d6b45f;
-    --gold-text: #e3c677;
-    --pill: #2b2410;
-    --pill-text: #ebd48e;
+    --gold: #e1b75c;
+    --gold-text: #ecc980;
+    --pill: #182b23;
+    --pill-text: #efefe9;
 
-    --danger: #ffb4ab;
-    --danger-bg: #3a1512;
-    --danger-line: #7a2a24;
+    --danger: #ff6367;
+    --danger-bg: #3c1715;
+    --danger-line: #742e2b;
 
-    --ring: #e3c677;
+    --ring: #52a27a;
+
+    --chart-1: #57bc8a;
+    --chart-2: #e1b75c;
+    --chart-3: #48b7bd;
+    --chart-4: #ed7665;
+    --chart-5: #959aca;
   }
 }
 
@@ -75,6 +91,7 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-muted: var(--brand-muted);
+  --color-brand-accent: var(--brand-accent);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
@@ -86,9 +103,14 @@
   --color-danger-bg: var(--danger-bg);
   --color-danger-line: var(--danger-line);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --font-sans: var(--font-geist-sans);
-  --font-heading: var(--font-lora);
+  --font-heading: var(--font-geist-sans);
 }
 
 body {

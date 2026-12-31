@@ -4,6 +4,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { getAdminDashboard } from "@/lib/school/admin-dashboard";
 import { FLAG_TITLE, describeFlag } from "@/lib/school/student-flags";
 import { Badge, formatDay } from "../_components/page-bits";
+import { AttendanceTrendChart, ClassSizeChart } from "./charts";
 import { ArrowRightIcon, BookIcon, ActivityIcon, CheckSquareIcon, FlagIcon, GraduationIcon, PlusIcon, UserCheckIcon, UserIcon, UsersIcon } from "../_components/icons";
 
 type Data = Awaited<ReturnType<typeof getAdminDashboard>>;
@@ -28,6 +29,11 @@ export async function AdminDashboard({ user }: { user: SessionUser }) {
       </div>
 
       <StatCards counts={data.counts} />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <TrendPanel weeks={data.trend} />
+        <ClassSizePanel classes={data.classSizes} />
+      </div>
 
       {/* On a wide screen: attendance and activity on the left, quick actions and flags on the right.
           On a phone the two columns dissolve ("contents") and the order below is used: attendance, quick actions, flags, activity. */}
@@ -110,6 +116,43 @@ function EmptyState({ title, children, action }: { title: string; children: Reac
 }
 
 const emptyAction = "inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+// ---------- the two charts ----------
+
+function TrendPanel({ weeks }: { weeks: Data["trend"] }) {
+  const hasData = weeks.some((w) => w.rate !== null);
+  return (
+    <Panel title="Attendance, last 4 weeks" icon={<ActivityIcon className="size-5" />} aside={hasData ? <span className="text-sm text-muted">Present or late, by week ending</span> : null}>
+      {hasData ? (
+        <AttendanceTrendChart weeks={weeks} />
+      ) : (
+        <EmptyState title="No attendance recorded yet">Once teachers mark attendance, the share of students who came each week is drawn here.</EmptyState>
+      )}
+    </Panel>
+  );
+}
+
+function ClassSizePanel({ classes }: { classes: Data["classSizes"] }) {
+  return (
+    <Panel title="Students in each class" icon={<GraduationIcon className="size-5" />}>
+      {classes.length > 0 ? (
+        <ClassSizeChart classes={classes} />
+      ) : (
+        <EmptyState
+          title="No class has students yet"
+          action={
+            <Link href="/admin/students/new" className={emptyAction}>
+              <PlusIcon className="size-4" />
+              Add a student
+            </Link>
+          }
+        >
+          Classes with students are compared here.
+        </EmptyState>
+      )}
+    </Panel>
+  );
+}
 
 // ---------- today's attendance ----------
 

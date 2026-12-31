@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync("src/app/globals.css", "utf8");
 
 function variables(block: string): Record<string, string> {
-  return Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2]]));
+  return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1], m[2]]));
 }
 
 // The first :root block is light. The :root inside the dark media query is dark.
@@ -37,10 +37,13 @@ const PAIRS: [string, string, string, number][] = [
   ["muted text on a card", "muted", "surface", TEXT],
   ["text on the green panel", "brand-foreground", "brand", TEXT],
   ["softer text on the green panel", "brand-muted", "brand", TEXT],
+  ["text on the current menu link", "brand-foreground", "brand-accent", TEXT],
+  ["softer text on the current menu link", "brand-muted", "brand-accent", TEXT],
   ["button text", "primary-foreground", "primary", TEXT],
   ["button text when hovered", "primary-foreground", "primary-hover", TEXT],
   ["role label text", "pill-text", "pill", TEXT],
   ["gold text on the page", "gold-text", "background", TEXT],
+  ["gold text on a card", "gold-text", "surface", TEXT],
   ["error text on the error box", "danger", "danger-bg", TEXT],
   ["error text on the page", "danger", "background", TEXT],
   ["error text on a card", "danger", "surface", TEXT],
@@ -51,6 +54,11 @@ const PAIRS: [string, string, string, number][] = [
   ["focus ring against the page", "ring", "background", CONTROL],
   ["focus ring against a card", "ring", "surface", CONTROL],
   ["gold decoration against the green panel", "gold", "brand", CONTROL],
+  ["gold marker on the current menu link", "gold", "brand-accent", CONTROL],
+  ["first chart colour (green) against a card", "chart-1", "surface", CONTROL],
+  ["second chart colour (gold) against a card", "chart-2", "surface", CONTROL],
+  ["third chart colour against a card", "chart-3", "surface", CONTROL],
+  ["fourth chart colour against a card", "chart-4", "surface", CONTROL],
 ];
 
 describe.each([
@@ -76,14 +84,15 @@ describe("the colour file itself", () => {
     }
   });
 
-  it("the green is the main colour: the brand and the button are the deep green in light mode", () => {
-    expect(light.brand).toBe("#0f4c3a");
-    expect(light.primary).toBe("#0f4c3a");
+  it("the green is the main colour: a dark green menu and a deep green button in light mode", () => {
+    expect(light.brand).toBe("#062e1d");
+    expect(light.primary).toBe("#0c5537");
   });
 
-  it("the page is warm cream and the accent is gold, in light mode", () => {
-    expect(light.background).toBe("#f8f3e6");
-    expect(light.gold).toBe("#c9a24a");
+  it("the page is off-white, the cards are white and the accent is gold, in light mode", () => {
+    expect(light.background).toBe("#fbfaf7");
+    expect(light.surface).toBe("#ffffff");
+    expect(light.gold).toBe("#d0a43a");
   });
 
   it("the contrast function is correct (black on white is 21:1, same colour is 1:1)", () => {

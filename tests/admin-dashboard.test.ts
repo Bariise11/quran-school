@@ -188,6 +188,55 @@ describe("recent activity", () => {
   });
 });
 
+describe("the two charts", () => {
+  it("the weekly attendance counts present and late as attended, in four blocks of seven days ending today", async () => {
+    const { trend } = await getAdminDashboard(w.admin, NOW);
+    expect(trend).toHaveLength(4);
+    expect(trend[3].end).toEqual(day("2026-12-30"));
+    expect(trend[3].start).toEqual(day("2026-12-24"));
+    expect(trend[0].end).toEqual(day("2026-12-09"));
+    // the last block: today (present, absent, late) and yesterday (absent); the student who left is not counted
+    expect(trend[3]).toMatchObject({ marked: 4, attended: 2, rate: 50 });
+  });
+
+  it("a week with nothing marked has no rate (a gap), never 0%", async () => {
+    const { trend } = await getAdminDashboard(w.admin, NOW);
+    expect(trend.slice(0, 3).map((week) => [week.marked, week.rate])).toEqual([
+      [0, null],
+      [0, null],
+      [0, null],
+    ]);
+  });
+
+  it("an earlier week is counted in its own block, on the edges too", async () => {
+    await prisma.attendance.create({ data: { studentId: w.b2.id, date: day("2026-12-23"), status: "PRESENT" } }); // last day of block 3
+    await prisma.attendance.create({ data: { studentId: w.b1.id, date: day("2026-12-17"), status: "ABSENT" } }); // first day of block 3
+    await prisma.attendance.create({ data: { studentId: w.b1.id, date: day("2026-12-02"), status: "PRESENT" } }); // before the four blocks: ignored
+    const { trend } = await getAdminDashboard(w.admin, NOW);
+    expect(trend[2]).toMatchObject({ marked: 2, attended: 1, rate: 50 });
+    expect(trend[0].marked).toBe(0);
+  });
+
+  it("an empty school has four empty blocks and no class sizes", async () => {
+    await resetDatabase();
+    const admin = await createTestUser({ role: "ADMIN", email: "only2@example.invalid" });
+    const data = await getAdminDashboard(admin, NOW);
+    expect(data.trend.map((week) => week.rate)).toEqual([null, null, null, null]);
+    expect(data.classSizes).toEqual([]);
+  });
+
+  it("the class sizes count the students at the school, biggest first, and leave out empty and inactive classes", async () => {
+    await prisma.student.create({ data: { fullName: "Extra", dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: w.classB.id } });
+    await prisma.class.create({ data: { name: "Empty Class" } });
+    const { classSizes } = await getAdminDashboard(w.admin, NOW);
+    // Class A: Amina, Aisha (not the one who left, not the one who joins tomorrow); Class B: Bilal, Bashir, Extra
+    expect(classSizes.map((c) => [c.name, c.students])).toEqual([
+      ["Class B", 3],
+      ["Class A", 2],
+    ]);
+  });
+});
+
 describe("only an administrator can read the dashboard", () => {
   it.each<[string, () => { id: number; role: Role }]>([
     ["a teacher", () => w.t1],
