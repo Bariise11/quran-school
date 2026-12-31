@@ -20,7 +20,14 @@ const lesson = (over: Partial<ProgressLesson>): ProgressLesson => ({ lessonDate:
 
 describe("what counts as memorized", () => {
   it("an empty history has no progress", () => {
-    expect(computeProgress([], ayahs, TODAY, 14)).toEqual({ ayahsMemorized: 0, pagesMemorized: 0, juzMemorized: [], overduePages: [], overdueAges: [], lastLessonOn: null, lastRevisionOn: null });
+    expect(computeProgress([], ayahs, TODAY, 14)).toEqual({ ayahsMemorized: 0, pagesMemorized: 0, memorizedPages: [], juzMemorized: [], overduePages: [], overdueAges: [], lastLessonOn: null, lastRevisionOn: null });
+  });
+
+  it("lists the memorized pages in order (for the Quran map)", () => {
+    // surah 2 (page 3) and then surah 1 ayahs 3-4 (page 2): the list is by page number, not by lesson order
+    const result = computeProgress([lesson({ surahNumber: 2, startAyah: 1, endAyah: 2 }), lesson({ startAyah: 3, endAyah: 4 })], ayahs, TODAY, 14);
+    expect(result.memorizedPages).toEqual([2, 3]);
+    expect(computeProgress([lesson({ startAyah: 1, endAyah: 1 })], ayahs, TODAY, 14).memorizedPages).toEqual([]); // half a page is not a page
   });
 
   it("a passed new lesson memorizes its ayahs", () => {

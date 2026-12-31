@@ -414,6 +414,20 @@ describe("reading for the admin pages", () => {
     expect((await listUsers("ACTIVE")).map((u) => u.email)).toEqual(["active@example.com"]);
   });
 
+  it("searches the name and the email, ignoring capital letters, and can narrow to one role", async () => {
+    await createTestUser({ status: "ACTIVE", role: "TEACHER", fullName: "Bilal Hassan", email: "bilal@example.com" });
+    await createTestUser({ status: "ACTIVE", role: "PARENT", fullName: "Amina Noor", email: "amina.noor@example.com" });
+    await createTestUser({ status: "ACTIVE", role: "PARENT", fullName: "Someone Else", email: "bilal.parent@example.com" });
+    await createTestUser({ status: "SUSPENDED", role: "PARENT", fullName: "Amina Suspended", email: "susp@example.com" });
+
+    expect((await listUsers("ACTIVE", { search: "AMINA" })).map((u) => u.email)).toEqual(["amina.noor@example.com"]); // the suspended Amina is in another tab
+    expect((await listUsers("ACTIVE", { search: "bilal" })).map((u) => u.email).sort()).toEqual(["bilal.parent@example.com", "bilal@example.com"]); // found by name and by email
+    expect((await listUsers("ACTIVE", { search: "bilal", role: "TEACHER" })).map((u) => u.email)).toEqual(["bilal@example.com"]);
+    expect((await listUsers("ACTIVE", { role: "PARENT" })).map((u) => u.email).sort()).toEqual(["amina.noor@example.com", "bilal.parent@example.com"]);
+    expect(await listUsers("ACTIVE", { search: "x'; DROP TABLE users; --" })).toEqual([]);
+    expect(await prisma.user.count()).toBe(4);
+  });
+
   it("never returns a password hash", async () => {
     await createTestUser({ status: "PENDING", passwordHash: "SECRET-HASH-VALUE" });
     const row = (await listUsers("PENDING"))[0];

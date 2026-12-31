@@ -41,7 +41,7 @@ async function TeacherClass({ params, searchParams }: Props) {
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
   return (
-    <AppShell role="TEACHER" current="/teacher/classes">
+    <AppShell role="TEACHER" current="/teacher/classes" title={item.name} wide>
       <BackLink href="/teacher/classes">My classes</BackLink>
       {done ? (
         <div className="mb-5">
@@ -74,9 +74,41 @@ async function TeacherClass({ params, searchParams }: Props) {
           ) : (
             <>
               <p className="mb-4 text-sm text-muted">Today&apos;s attendance and lessons are shown next to each name.</p>
-              <ul className="flex flex-col gap-3">
+              <div className="hidden overflow-x-auto rounded-xl border border-line md:block">
+                <table className="w-full text-sm">
+                  <thead className="bg-background text-left text-xs text-muted">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">Student</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Attendance today</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Lessons today</th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {day.students.map((student) => (
+                      <tr key={student.id} className="hover:bg-background">
+                        <th scope="row" className="px-4 py-3 text-left font-medium">
+                          <Link href={`/students/${student.id}`} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                            {student.fullName}
+                          </Link>
+                        </th>
+                        <td className="px-4 py-3">{student.attendance ? <Badge tone={student.attendance === "PRESENT" ? "green" : "plain"}>{ATTENDANCE_LABEL[student.attendance]}</Badge> : <Badge tone="grey">Not marked</Badge>}</td>
+                        <td className="px-4 py-3">{student.lessonsToday > 0 ? <Badge tone="green">{student.lessonsToday === 1 ? "1 lesson" : `${student.lessonsToday} lessons`}</Badge> : <span className="text-muted">None yet</span>}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Link href={`/teacher/students/${student.id}/lesson`} className="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
+                            Record lesson<span className="sr-only"> for {student.fullName}</span>
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="flex flex-col gap-3 md:hidden">
                 {day.students.map((student) => (
-                  <li key={student.id} className="rounded-2xl border border-line p-4">
+                  <li key={student.id} className="rounded-xl border border-line p-4">
                     <Link href={`/students/${student.id}`} className="font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                       {student.fullName}
                     </Link>
@@ -85,7 +117,7 @@ async function TeacherClass({ params, searchParams }: Props) {
                       {student.lessonsToday > 0 ? <Badge tone="green">{student.lessonsToday === 1 ? "1 lesson today" : `${student.lessonsToday} lessons today`}</Badge> : null}
                     </div>
                     <div className="mt-3">
-                      <Link href={`/teacher/students/${student.id}/lesson`} className={linkQuiet}>
+                      <Link href={`/teacher/students/${student.id}/lesson`} className={`${linkQuiet} h-12 w-full`}>
                         Record lesson
                       </Link>
                     </div>

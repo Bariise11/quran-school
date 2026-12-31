@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
-import { getAttendanceMonth, getAttendanceMonths, getChildProgress, listApprovedPlansFor, listSharedEvaluationsFor } from "@/lib/school/parent-view";
+import { juzRanges, getAttendanceMonth, getAttendanceMonths, getChildProgress, listApprovedPlansFor, listSharedEvaluationsFor } from "@/lib/school/parent-view";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
 import { seedMiniReference } from "./helpers/quran";
 
@@ -49,16 +49,39 @@ afterAll(disconnect);
 
 describe("progress: pages, juz and the current position", () => {
   it("is empty for a child with no lessons (nothing is invented)", async () => {
-    expect(await getChildProgress(w.mother, w.amina.id, NOW)).toEqual({ pagesMemorized: 0, totalPages: 604, juzMemorized: [], current: null });
+    expect(await getChildProgress(w.mother, w.amina.id, NOW)).toMatchObject({ pagesMemorized: 0, totalPages: 604, juzMemorized: [], memorizedPages: [], current: null });
   });
 
   it("counts pages and juz from passed new lessons, and names the current position", async () => {
     await w.lesson(w.amina.id, {}); // surah 1, ayahs 1-7: page 1
     await w.lesson(w.amina.id, { lessonDate: day("2026-12-10"), surahNumber: 2, startAyah: 1, endAyah: 5 }); // page 2 and part of page 3
     const progress = await getChildProgress(w.mother, w.amina.id, NOW);
-    expect(progress).toEqual({ pagesMemorized: 2, totalPages: 604, juzMemorized: [1], current: { surahNumber: 2, surahName: "Test Two", ayah: 5 } }); // pages 1 and 2 are all of juz 1
+    expect(progress).toMatchObject({ pagesMemorized: 2, totalPages: 604, juzMemorized: [1], memorizedPages: [1, 2], current: { surahNumber: 2, surahName: "Test Two", ayah: 5 } }); // pages 1 and 2 are all of juz 1
     await w.lesson(w.amina.id, { lessonDate: day("2026-12-12"), surahNumber: 2, startAyah: 6, endAyah: 6 });
     expect(await getChildProgress(w.mother, w.amina.id, NOW)).toMatchObject({ pagesMemorized: 3, juzMemorized: [1, 2], current: { surahNumber: 2, ayah: 6 } });
+  });
+
+  it("gives the map the memorized pages and where each juz starts and ends", async () => {
+    await w.lesson(w.amina.id, {});
+    const progress = await getChildProgress(w.mother, w.amina.id, NOW);
+    expect(progress!.memorizedPages).toEqual([1]);
+    expect(progress!.juzRanges).toEqual([
+      { juz: 1, firstPage: 1, lastPage: 2 },
+      { juz: 2, firstPage: 3, lastPage: 3 },
+    ]);
+  });
+
+  it("a page shared by two juz belongs to the earlier one, so every page is in exactly one juz", () => {
+    const ayah = (page: number, juz: number) => ({ page, juz });
+    // juz 2 starts in the middle of page 3: page 3 holds ayahs of juz 1 and of juz 2
+    const ranges = juzRanges([ayah(1, 1), ayah(2, 1), ayah(3, 1), ayah(3, 2), ayah(4, 2), ayah(5, 3)]);
+    expect(ranges).toEqual([
+      { juz: 1, firstPage: 1, lastPage: 3 },
+      { juz: 2, firstPage: 4, lastPage: 4 },
+      { juz: 3, firstPage: 5, lastPage: 5 },
+    ]);
+    const pages = ranges.flatMap((r) => Array.from({ length: r.lastPage - r.firstPage + 1 }, (_, i) => r.firstPage + i));
+    expect(pages).toEqual([1, 2, 3, 4, 5]); // no page twice, none missing
   });
 
   it("a weak or incomplete lesson, a revision and a voided lesson move nothing", async () => {
@@ -74,7 +97,7 @@ describe("progress: pages, juz and the current position", () => {
     const lesson = await w.lesson(w.amina.id, {});
     await prisma.mistake.create({ data: { lessonId: lesson.id, ayahNumber: 3, mistakeType: "TAJWEED" } });
     const progress = await getChildProgress(w.mother, w.amina.id, NOW);
-    expect(Object.keys(progress!).sort()).toEqual(["current", "juzMemorized", "pagesMemorized", "totalPages"]);
+    expect(Object.keys(progress!).sort()).toEqual(["current", "juzMemorized", "juzRanges", "memorizedPages", "pagesMemorized", "totalPages"]);
     expect(JSON.stringify(progress)).not.toMatch(/mistake|TAJWEED|PASSED|status|date|Amina|dateOfBirth/i);
   });
 

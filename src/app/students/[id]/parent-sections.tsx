@@ -4,6 +4,7 @@ import { PLAN_REASON_TEXT } from "@/lib/school/plan-rules";
 import type { AttendanceMonth, ChildProgress, MonthSummary, ParentPlan, SharedEvaluation } from "@/lib/school/parent-view";
 import { Card, linkQuiet } from "../../_components/app-shell";
 import { Badge, formatDate, formatDay } from "../../_components/page-bits";
+import { QuranMap } from "./quran-map";
 
 // What a parent sees of their own child. The data comes from src/lib/school/parent-view.ts,
 // which has already limited it to this parent's child and to approved items.
@@ -22,7 +23,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 export function ParentProgressCard({ progress }: { progress: ChildProgress }) {
   return (
-    <Card title="Memorization progress">
+    <Card title="Memorization progress" className="lg:col-span-2">
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
         <Fact label="Current position">{progress.current ? `Surah ${progress.current.surahName}, ayah ${progress.current.ayah}` : "No lesson has been recorded yet"}</Fact>
         <Fact label="Pages memorized">
@@ -31,6 +32,7 @@ export function ParentProgressCard({ progress }: { progress: ChildProgress }) {
         <Fact label="Juz memorized">{progress.juzMemorized.length === 0 ? "None yet" : `${progress.juzMemorized.length} (${progress.juzMemorized.join(", ")})`}</Fact>
       </dl>
       <p className="mt-4 text-xs text-muted">The current position is where the latest new lesson that was passed ended. A page counts once every ayah on it has been passed in a new lesson.</p>
+      <QuranMap progress={progress} />
     </Card>
   );
 }

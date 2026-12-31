@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal";
-import { getStudentFor } from "@/lib/school/access";
+import { getStudentFor, listStudentsFor } from "@/lib/school/access";
 import { schoolToday, isoDay } from "@/lib/school/dates";
 import { listEvaluationsFor } from "@/lib/school/evaluations";
 import { listApprovedMessagesFor, listMessagesFor } from "@/lib/school/messages";
@@ -13,6 +13,7 @@ import { getStudentRecords } from "@/lib/school/records";
 import { listOpenFlagsFor } from "@/lib/school/student-flags";
 import { parseId } from "@/lib/school/validation";
 import { AppShell, Card, linkQuiet } from "../../_components/app-shell";
+import { ChildTabs } from "../../_components/child-tabs";
 import { Notice } from "../../_components/form-ui";
 import { Badge, BackLink, Loading, TEACHER_ROLE_LABELS, formatDate } from "../../_components/page-bits";
 import { SCHOOL_DONE, isSchoolDoneKey } from "../../school-messages";
@@ -60,23 +61,25 @@ async function StudentProfile({ params, searchParams }: Props) {
     user.role === "PARENT"
       ? await Promise.all([listApprovedMessagesFor(user, studentId), getChildProgress(user, studentId), getAttendanceMonth(user, studentId, requestedMonth), getAttendanceMonths(user, studentId), listApprovedPlansFor(user, studentId), listSharedEvaluationsFor(user, studentId)])
       : null;
+  const siblings = user.role === "PARENT" ? await listStudentsFor(user) : [];
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
   const backHref = user.role === "ADMIN" ? "/admin/students" : user.role === "TEACHER" ? "/teacher/classes" : "/parent/children";
   const currentNav = user.role === "PARENT" ? "/parent/children" : user.role === "TEACHER" ? "/teacher/classes" : "/admin/students";
 
   return (
-    <AppShell role={user.role} current={currentNav}>
+    <AppShell role={user.role} current={currentNav} title={student.fullName} wide>
+      <ChildTabs kids={siblings} activeId={student.id} />
       <BackLink href={backHref}>{user.role === "PARENT" ? "My children" : user.role === "TEACHER" ? "My classes" : "All students"}</BackLink>
       {done ? (
         <div className="mb-5">
           <Notice tone="success">{done}</Notice>
         </div>
       ) : null}
-      <div className="flex flex-col gap-6">
-        <Card>
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <Card className="lg:col-span-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{student.fullName}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight break-words">{student.fullName}</h1>
             {student.isActive ? <Badge tone="green">At the school</Badge> : <Badge tone="grey">Left{student.leftOn ? ` on ${formatDate(student.leftOn)}` : ""}</Badge>}
           </div>
           <dl className="mt-5 grid gap-x-6 gap-y-3 border-t border-line pt-5 text-sm sm:grid-cols-2">

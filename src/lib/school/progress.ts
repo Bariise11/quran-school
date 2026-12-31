@@ -21,6 +21,7 @@ export type ProgressLesson = { lessonDate: Date; surahNumber: number; startAyah:
 export type Progress = {
   ayahsMemorized: number;
   pagesMemorized: number;
+  memorizedPages: number[]; // the page numbers that are completely memorized, in order
   juzMemorized: number[]; // the juz numbers that are completely memorized
   overduePages: number[]; // memorized pages that need revising, oldest first
   overdueAges: number[]; // for each of those pages, the days since it was last revised
@@ -85,6 +86,7 @@ export function computeProgress(lessons: ProgressLesson[], ayahs: Ayah[], today:
   return {
     ayahsMemorized: memorizedAyahs.size,
     pagesMemorized: memorizedPages.length,
+    memorizedPages: memorizedPages.map(([page]) => page).sort((a, b) => a - b),
     juzMemorized: complete(juz)
       .map(([number]) => number)
       .sort((a, b) => a - b),

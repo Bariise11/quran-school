@@ -28,7 +28,7 @@ async function Flags({ searchParams }: Props) {
   const done = isSchoolDoneKey(doneKey) ? SCHOOL_DONE[doneKey] : null;
 
   return (
-    <AppShell role="TEACHER" current="/teacher/flags">
+    <AppShell role="TEACHER" current="/teacher/flags" wide>
       <PageHeader title="Flags" intro="Students who may be falling behind, the most serious first. Open a student and use Check this student to look for new ones." />
       {done ? (
         <div className="mb-5">

@@ -29,9 +29,29 @@ export type ChildProgress = {
   pagesMemorized: number;
   totalPages: number;
   juzMemorized: number[]; // the juz numbers that are completely memorized
+  // For the Quran map: the memorized page numbers, and the first and last page of each juz.
+  memorizedPages: number[];
+  juzRanges: { juz: number; firstPage: number; lastPage: number }[];
   // The end of the latest new lesson that was passed. null when there is none yet.
   current: { surahNumber: number; surahName: string; ayah: number } | null;
 };
+
+// The first and last page of each juz. A juz can start in the middle of a page; that page is counted in the
+// earlier juz only, so every one of the 604 pages is in exactly one juz.
+export function juzRanges(ayahs: { page: number; juz: number }[]) {
+  const juzOfPage = new Map<number, number>();
+  for (const { juz, page } of ayahs) juzOfPage.set(page, Math.min(juzOfPage.get(page) ?? juz, juz));
+  const ranges = new Map<number, { juz: number; firstPage: number; lastPage: number }>();
+  for (const [page, juz] of juzOfPage) {
+    const range = ranges.get(juz);
+    if (!range) ranges.set(juz, { juz, firstPage: page, lastPage: page });
+    else {
+      range.firstPage = Math.min(range.firstPage, page);
+      range.lastPage = Math.max(range.lastPage, page);
+    }
+  }
+  return [...ranges.values()].sort((x, y) => x.juz - y.juz);
+}
 
 export async function getChildProgress(user: Who, studentId: number, now: Date = new Date()): Promise<ChildProgress | null> {
   const child = await ownChild(user, studentId);
@@ -51,6 +71,8 @@ export async function getChildProgress(user: Who, studentId: number, now: Date =
     pagesMemorized: progress.pagesMemorized,
     totalPages: TOTAL_PAGES,
     juzMemorized: progress.juzMemorized,
+    memorizedPages: progress.memorizedPages,
+    juzRanges: juzRanges(ayahs),
     current: latest ? { surahNumber: latest.surahNumber, surahName: surah?.nameLatin ?? `Surah ${latest.surahNumber}`, ayah: latest.endAyah } : null,
   };
 }

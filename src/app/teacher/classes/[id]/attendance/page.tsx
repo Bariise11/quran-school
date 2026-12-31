@@ -40,7 +40,7 @@ async function Attendance({ params, searchParams }: Props) {
   const earliest = new Date(today.getTime() - MAX_BACKDATE_DAYS * 24 * 60 * 60 * 1000);
 
   return (
-    <AppShell role="TEACHER" current="/teacher/classes">
+    <AppShell role="TEACHER" current="/teacher/classes" title="Attendance" wide>
       <BackLink href={`/teacher/classes/${day.id}`}>{day.name}</BackLink>
       <div className="flex flex-col gap-6">
         <Card title="Attendance">
@@ -58,9 +58,9 @@ async function Attendance({ params, searchParams }: Props) {
           </form>
         </Card>
 
-        <Card>
+        <div>
           {students.length === 0 ? (
-            <p className="text-muted">No student of this class had joined the school on this day.</p>
+            <p className="rounded-xl border border-dashed border-line bg-surface px-6 py-10 text-center text-muted">No student of this class had joined the school on this day.</p>
           ) : (
             <>
               <p className="mb-4 text-sm text-muted">{students.some((s) => s.attendance) ? "The marks already saved for this day are shown. Change any of them and save." : "Everyone starts as Present. Change anyone who was not, then save."}</p>
@@ -68,7 +68,7 @@ async function Attendance({ params, searchParams }: Props) {
               <AttendanceForm key={isoDay(date)} classId={day.id} date={isoDay(date)} students={students.map((s) => ({ id: s.id, fullName: s.fullName, current: s.attendance }))} />
             </>
           )}
-        </Card>
+        </div>
       </div>
     </AppShell>
   );

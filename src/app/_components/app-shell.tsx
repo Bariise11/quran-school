@@ -51,9 +51,9 @@ export async function AppShell({ role, current, title, wide = false, children }:
 
 export function PageHeader({ title, intro, action }: { title: string; intro?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
         {intro ? <p className="mt-1.5 text-muted">{intro}</p> : null}
       </div>
       {action}
@@ -61,17 +61,17 @@ export function PageHeader({ title, intro, action }: { title: string; intro?: st
   );
 }
 
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function Card({ title, className = "", children }: { title?: string; className?: string; children: ReactNode }) {
   return (
-    <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-7">
-      {title ? <h2 className="mb-4 font-heading text-xl font-semibold">{title}</h2> : null}
+    <section className={`rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6 ${className}`}>
+      {title ? <h2 className="mb-4 text-lg font-semibold">{title}</h2> : null}
       {children}
     </section>
   );
 }
 
 export const linkButton =
-  "inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 export const linkPrimary = `${linkButton} bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover`;
 export const linkQuiet = `${linkButton} border border-field bg-surface text-foreground hover:bg-line/50`;
 export const linkDanger = `${linkButton} border border-danger text-danger hover:bg-danger-bg`;

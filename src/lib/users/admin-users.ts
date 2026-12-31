@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Role, UserStatus } from "@/generated/prisma/enums";
 import { Refused, invalid, runAsAdmin, type AdminResult } from "@/lib/admin-tx";
 import { prisma } from "@/lib/prisma";
@@ -162,8 +163,17 @@ export type UserRow = { id: number; fullName: string; email: string; phone: stri
 const ROW = { id: true, fullName: true, email: true, phone: true, role: true, status: true, createdAt: true } as const;
 export const LIST_LIMIT = 200;
 
-export async function listUsers(status: UserStatus): Promise<UserRow[]> {
-  return prisma.user.findMany({ where: { status }, select: ROW, orderBy: [{ createdAt: status === "PENDING" ? "asc" : "desc" }, { id: "asc" }], take: LIST_LIMIT });
+export const USER_SEARCH_MAX = 80;
+
+// `search` looks in the name and the email; `role` narrows to one kind of account. Both are optional.
+export async function listUsers(status: UserStatus, filter: { search?: string; role?: Role } = {}): Promise<UserRow[]> {
+  const search = (filter.search ?? "").trim().slice(0, USER_SEARCH_MAX);
+  const where: Prisma.UserWhereInput = {
+    status,
+    ...(filter.role ? { role: filter.role } : {}),
+    ...(search ? { OR: [{ fullName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }] } : {}),
+  };
+  return prisma.user.findMany({ where, select: ROW, orderBy: [{ createdAt: status === "PENDING" ? "asc" : "desc" }, { id: "asc" }], take: LIST_LIMIT });
 }
 
 export async function countUsersByStatus(): Promise<Record<UserStatus, number>> {
