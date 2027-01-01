@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +55,7 @@ async function world() {
   const spare = await prisma.class.create({ data: { name: "Hifz B" } });
   const t = await createTestUser({ role: "TEACHER", email: "t@example.invalid" });
   const p = await createTestUser({ role: "PARENT", email: "p@example.invalid" });
-  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2025-09-01"), classId: c.id } });
+  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2025-09-01"), classId: c.id } });
   return { c, spare, t, p, s };
 }
 

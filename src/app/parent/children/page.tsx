@@ -43,7 +43,7 @@ async function ParentChildren() {
                       <span className="text-lg font-semibold break-words">{child.fullName}</span>
                       {child.isActive ? null : <Badge tone="grey">Left{child.leftOn ? ` on ${formatDate(child.leftOn)}` : ""}</Badge>}
                     </div>
-                    <p className="mt-1 text-sm text-muted">{child.class.name}</p>
+                    <p className="mt-1 text-sm text-muted">{child.class?.name ?? "No class yet"}</p>
                     {p ? (
                       <div className="mt-4">
                         <div className="flex items-baseline justify-between text-sm">

@@ -85,7 +85,7 @@ async function StudentProfile({ params, searchParams }: Props) {
           <dl className="mt-5 grid gap-x-6 gap-y-3 border-t border-line pt-5 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-muted">Class</dt>
-              <dd className="mt-0.5 font-medium break-words">{student.class.name}</dd>
+              <dd className="mt-0.5 font-medium break-words">{student.class?.name ?? "No class yet"}</dd>
             </div>
             <div>
               <dt className="text-muted">Joined</dt>
@@ -114,7 +114,7 @@ async function StudentProfile({ params, searchParams }: Props) {
         {records ? <ProgressView records={records} canEdit={user.role === "TEACHER"} studentId={student.id} /> : null}
 
         <Card title="Teachers">
-          {student.class.teachers.length === 0 ? (
+          {!student.class || student.class.teachers.length === 0 ? (
             <p className="text-muted">No teacher is assigned to this class.</p>
           ) : (
             <ul className="flex flex-col gap-2">

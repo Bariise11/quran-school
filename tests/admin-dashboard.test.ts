@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role, UserStatus } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ async function build() {
   const classA = await prisma.class.create({ data: { name: "Class A" } });
   const classB = await prisma.class.create({ data: { name: "Class B" } });
   await prisma.class.create({ data: { name: "Old Class", isActive: false } });
-  const student = (fullName: string, classId: number, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId, ...over } });
+  const student = (fullName: string, classId: number, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId, ...over } });
   const a1 = await student("Amina", classA.id);
   const a2 = await student("Aisha", classA.id);
   const aLeft = await student("Left Student", classA.id, { isActive: false, leftOn: day("2026-11-01") });
@@ -226,7 +227,7 @@ describe("the two charts", () => {
   });
 
   it("the class sizes count the students at the school, biggest first, and leave out empty and inactive classes", async () => {
-    await prisma.student.create({ data: { fullName: "Extra", dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: w.classB.id } });
+    await prisma.student.create({ data: { fullName: "Extra", ...splitName("Extra"), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: w.classB.id } });
     await prisma.class.create({ data: { name: "Empty Class" } });
     const { classSizes } = await getAdminDashboard(w.admin, NOW);
     // Class A: Amina, Aisha (not the one who left, not the one who joins tomorrow); Class B: Bilal, Bashir, Extra

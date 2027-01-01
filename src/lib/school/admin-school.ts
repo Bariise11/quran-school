@@ -6,7 +6,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
 import { text } from "@/lib/users/validation";
 import type { Who } from "./access";
-import { classNameSchema, guardianSchema, leavingSchema, newParentSchema, parseId, studentDetailsSchema, teacherRoleSchema } from "./validation";
+import { classNameSchema, guardianSchema, leavingSchema, newParentSchema, parseId, splitName, studentDetailsSchema, teacherRoleSchema } from "./validation";
 
 // What an administrator can do with classes, students, teacher assignment and
 // parent-child links. Every change runs through runAsAdmin (src/lib/admin-tx.ts):
@@ -236,7 +236,7 @@ export async function createStudent(
       }
 
       const created = await tx.student.create({
-        data: { fullName: data.name, dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn, classId },
+        data: { fullName: data.name, ...splitName(data.name), dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn, classId },
         select: { id: true },
       });
       await writeAudit(tx, { actorId, action: "STUDENT_CREATED", entityType: "student", entityId: created.id, summary: "Added a student", details: { classId }, ip });
@@ -291,12 +291,12 @@ export async function updateStudent(actorId: number, studentId: number, input: S
 
     const changed = [
       data.name !== student.fullName && "name",
-      data.dateOfBirth.getTime() !== student.dateOfBirth.getTime() && "date of birth",
+      data.dateOfBirth.getTime() !== student.dateOfBirth?.getTime() && "date of birth",
       data.joinedOn.getTime() !== student.joinedOn.getTime() && "joining date",
     ].filter((field): field is string => field !== false);
     if (changed.length === 0) return { changed };
 
-    await tx.student.update({ where: { id: studentId }, data: { fullName: data.name, dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn } });
+    await tx.student.update({ where: { id: studentId }, data: { fullName: data.name, ...splitName(data.name), dateOfBirth: data.dateOfBirth, joinedOn: data.joinedOn } });
     // Field NAMES only: the audit trail does not copy personal data.
     await writeAudit(tx, { actorId, action: "STUDENT_UPDATED", entityType: "student", entityId: studentId, summary: `Edited ${changed.join(", ")}`, details: { fields: changed }, ip });
     return { changed };
@@ -355,7 +355,7 @@ export async function reactivateStudent(actorId: number, studentId: number, ip: 
     const student = await tx.student.findUnique({ where: { id: studentId }, select: { isActive: true, class: { select: { isActive: true } } } });
     if (!student) throw new Refused("not_found", "This student does not exist.");
     if (student.isActive) throw new Refused("invalid_transition", "This student is already active.");
-    if (!student.class.isActive) throw new Refused("invalid_target", "The student's class is not active. Reactivate the class first.");
+    if (student.class && !student.class.isActive) throw new Refused("invalid_target", "The student's class is not active. Reactivate the class first.");
 
     await tx.student.update({ where: { id: studentId }, data: { isActive: true, leftOn: null, leftReason: null } });
     await writeAudit(tx, { actorId, action: "STUDENT_REACTIVATED", entityType: "student", entityId: studentId, summary: "Reactivated a student", ip });

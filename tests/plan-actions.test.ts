@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +61,7 @@ async function world() {
   const other = await createTestUser({ role: "TEACHER", email: "other@example.invalid" });
   const c = await prisma.class.create({ data: { name: "Hifz A" } });
   await prisma.classTeacher.create({ data: { classId: c.id, teacherId: teacher.id, role: "MAIN" } });
-  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", dateOfBirth: day("2014-03-09"), joinedOn: day("2020-01-01"), classId: c.id } });
+  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: day("2014-03-09"), joinedOn: day("2020-01-01"), classId: c.id } });
   // A plan for the coming week, so approving it is still allowed.
   const weekStart = nextSaturday();
   const plan = await prisma.plan.create({

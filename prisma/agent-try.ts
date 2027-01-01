@@ -42,7 +42,7 @@ async function main(): Promise<number> {
   const teacher = await prisma.user.create({ data: { role: "TEACHER", status: "ACTIVE", fullName: "Test Teacher", email: `agent-try-${stamp}@example.test`, passwordHash: await hashPassword(password) } });
   const cls = await prisma.class.create({ data: { name: `Agent try class ${stamp}` } });
   await prisma.classTeacher.create({ data: { classId: cls.id, teacherId: teacher.id, role: "MAIN" } });
-  const student = await prisma.student.create({ data: { fullName: `Test Student ${stamp}`, dateOfBirth: ago(365 * 10), joinedOn: ago(120), classId: cls.id } });
+  const student = await prisma.student.create({ data: { fullName: `Test Student ${stamp}`, firstName: "Test", lastName: `Student ${stamp}`, dateOfBirth: ago(365 * 10), joinedOn: ago(120), classId: cls.id } });
 
   // Three weeks of lessons from the end of the Quran, with real surah and ayah numbers.
   const lesson = (daysAgo: number, surahNumber: number, endAyah: number, lessonType: "NEW" | "REVISION", status: "PASSED" | "WEAK" | "INCOMPLETE") =>

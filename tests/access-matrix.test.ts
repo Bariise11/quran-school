@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { countsFor, getClassFor, getStudentFor, listClassesFor, listStudentsFor, studentScope } from "@/lib/school/access";
 import { getStudentAdminDetails, listAssignableTeachers, listLinkableParents } from "@/lib/school/admin-school";
@@ -32,7 +33,7 @@ async function build() {
   const old = await prisma.class.create({ data: { name: "Old Class", isActive: false } });
 
   const student = (fullName: string, classId: number, left = false) =>
-    prisma.student.create({ data: { fullName, dateOfBirth: D, joinedOn: D, classId, ...(left ? { isActive: false, leftOn: D, leftReason: "private reason" } : {}) } });
+    prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: D, joinedOn: D, classId, ...(left ? { isActive: false, leftOn: D, leftReason: "private reason" } : {}) } });
   const amina = await student("Amina", hifzA.id);
   const bilal = await student("Bilal", hifzB.id);
   const carim = await student("Carim", hifzA.id, true);

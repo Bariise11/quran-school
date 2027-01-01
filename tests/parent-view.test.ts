@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,7 @@ async function build() {
   const nobody = await user("PARENT", "Unlinked Parent");
   const cls = await prisma.class.create({ data: { name: "Class A" } });
   await prisma.classTeacher.create({ data: { classId: cls.id, teacherId: teacher.id, role: "MAIN" } });
-  const child = (fullName: string, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: cls.id, ...over } });
+  const child = (fullName: string, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: cls.id, ...over } });
   const amina = await child("Amina");
   const left = await child("Zayd Who Left", { isActive: false, leftOn: day("2026-11-01") });
   const bilal = await child("Bilal");

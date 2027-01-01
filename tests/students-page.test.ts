@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { STUDENT_PAGE_SIZE, pageStudentsFor } from "@/lib/school/access";
@@ -16,7 +17,7 @@ async function build() {
   const mine = await prisma.class.create({ data: { name: "Mine" } });
   const other = await prisma.class.create({ data: { name: "Other" } });
   await prisma.classTeacher.create({ data: { classId: mine.id, teacherId: teacher.id, role: "MAIN" } });
-  const student = (fullName: string, classId: number, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId, ...over } });
+  const student = (fullName: string, classId: number, over: Record<string, unknown> = {}) => prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId, ...over } });
   const amina = await student("Amina Yusuf", mine.id);
   const aminah = await student("Aminah Noor", other.id);
   const bilal = await student("Bilal Omar", mine.id);
@@ -74,7 +75,7 @@ describe("who may see which students", () => {
 describe("paging", () => {
   async function addMany(count: number) {
     await prisma.student.createMany({
-      data: Array.from({ length: count }, (_, i) => ({ fullName: `Pupil ${String(i).padStart(3, "0")}`, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: f.mine.id })),
+      data: Array.from({ length: count }, (_, i) => ({ fullName: `Pupil ${String(i).padStart(3, "0")}`, ...splitName(`Pupil ${String(i).padStart(3, "0")}`), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: f.mine.id })),
     });
   }
 

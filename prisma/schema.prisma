@@ -77,6 +77,24 @@ enum GuardianRelationship {
   @@map("guardian_relationship")
 }
 
+enum Gender {
+  MALE
+  FEMALE
+
+  @@map("gender")
+}
+
+// What a student is studying. An old student may have none set yet.
+enum Program {
+  QAIDA
+  NAZRAH
+  HIFZ
+  TAJWEED
+  MURAJAAH
+
+  @@map("program")
+}
+
 enum ClassTeacherRole {
   MAIN
   ASSISTANT
@@ -244,17 +262,26 @@ model Class {
 }
 
 model Student {
-  id          Int       @id @default(autoincrement())
-  fullName    String    @map("full_name")
-  dateOfBirth DateTime  @map("date_of_birth") @db.Date
-  classId     Int       @map("class_id")
-  joinedOn    DateTime  @map("joined_on") @db.Date
-  isActive    Boolean   @default(true) @map("is_active")
-  leftOn      DateTime? @map("left_on") @db.Date
-  leftReason  String?   @map("left_reason")
+  id        Int    @id @default(autoincrement())
+  // fullName is first + last name, kept by the code, and is what every list, search and message uses.
+  fullName  String @map("full_name")
+  firstName String @map("first_name")
+  lastName  String @map("last_name")
+  // Given by the database when the student is added, for example QSA-2026-004.
+  admissionNo String    @unique @default(dbgenerated("next_admission_no()")) @map("admission_no")
+  gender      Gender?
+  program     Program?
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+  // A student may have no class yet. Only administrators can see such a student.
+  classId    Int?      @map("class_id")
+  joinedOn   DateTime  @map("joined_on") @db.Date
+  isActive   Boolean   @default(true) @map("is_active")
+  leftOn     DateTime? @map("left_on") @db.Date
+  leftReason String?   @map("left_reason")
 
-  class     Class             @relation(fields: [classId], references: [id], onDelete: Restrict)
-  guardians StudentGuardian[]
+  class            Class?            @relation(fields: [classId], references: [id], onDelete: Restrict)
+  guardians        StudentGuardian[]
+  guardianContacts GuardianContact[]
 
   lessons     Lesson[]
   attendance  Attendance[]
@@ -286,6 +313,24 @@ model StudentGuardian {
   @@id([studentId, parentId])
   @@index([parentId])
   @@map("student_guardians")
+}
+
+// A parent or guardian who has NO sign-in account (no email was given). The
+// name and phone are only a record for the administrator. This row gives no
+// access to anything: access to a child always comes from StudentGuardian.
+model GuardianContact {
+  id           Int                  @id @default(autoincrement())
+  studentId    Int                  @map("student_id")
+  fullName     String               @map("full_name")
+  phone        String
+  relationship GuardianRelationship
+  isPrimary    Boolean              @default(false) @map("is_primary")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@map("guardian_contacts")
 }
 
 // A class can have a main teacher and assistants; a teacher can have several classes.

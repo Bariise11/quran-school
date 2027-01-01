@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +56,7 @@ async function world() {
   const parent = await createTestUser({ role: "PARENT", email: "p@example.invalid", fullName: "Hamdan" });
   const c = await prisma.class.create({ data: { name: "Hifz A" } });
   await prisma.classTeacher.create({ data: { classId: c.id, teacherId: teacher.id, role: "MAIN" } });
-  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", dateOfBirth: day("2014-03-09"), joinedOn: day("2020-01-01"), classId: c.id } });
+  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: day("2014-03-09"), joinedOn: day("2020-01-01"), classId: c.id } });
   await prisma.studentGuardian.create({ data: { studentId: s.id, parentId: parent.id, relationship: "MOTHER" } });
   const flag = await prisma.studentFlag.create({ data: { studentId: s.id, kind: "NO_RECENT_LESSON", severity: "HIGH", evidence: { daysSinceLastLesson: 9, thresholdDays: 7 } } });
   const message = await prisma.message.create({ data: { studentId: s.id, kind: "PROGRESS_UPDATE", body: BODY, originalBody: BODY } });

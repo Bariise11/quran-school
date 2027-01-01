@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role } from "@/generated/prisma/enums";
@@ -37,7 +38,7 @@ async function build() {
       { classId: classB.id, teacherId: other.id, role: "MAIN" },
     ],
   });
-  const student = (fullName: string, classId: number) => prisma.student.create({ data: { fullName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId } });
+  const student = (fullName: string, classId: number) => prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId } });
   const s1 = await student("Student One", classA.id);
   const s2 = await student("Student Two", classA.id);
   const s3 = await student("Student Three", classB.id);
@@ -186,7 +187,7 @@ describe("who can start a run, and when nothing is spent", () => {
   });
 
   it("a student with no lessons gets no run: there is nothing to plan from", async () => {
-    const fresh = await prisma.student.create({ data: { fullName: "New Kid", dateOfBirth: day("2016-01-01"), joinedOn: day("2026-06-01"), classId: w.classA.id } });
+    const fresh = await prisma.student.create({ data: { fullName: "New Kid", ...splitName("New Kid"), dateOfBirth: day("2016-01-01"), joinedOn: day("2026-06-01"), classId: w.classA.id } });
     const { result, api } = await run(goodRun(), {}, w.teacher, fresh.id);
     expect(result).toMatchObject({ ok: false, reason: "no_history" });
     expect(api.calls()).toBe(0);
@@ -237,7 +238,7 @@ describe("the daily limit", () => {
     expect((await run(goodRun(), { config })).result).toMatchObject({ ok: true });
     expect((await run(goodRun(), { config }, w.teacher, w.s2.id)).result).toMatchObject({ ok: true });
     expect((await run(goodRun(), { config }, w.teacher, w.s2.id)).result.ok).toBe(false);
-    const third = await prisma.student.create({ data: { fullName: "Third", dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: w.classA.id } });
+    const third = await prisma.student.create({ data: { fullName: "Third", ...splitName("Third"), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: w.classA.id } });
     await prisma.lesson.create({ data: { studentId: third.id, lessonDate: day("2026-06-20"), surahNumber: 1, startAyah: 1, endAyah: 7, lessonType: "NEW", status: "PASSED" } });
     expect((await run(goodRun(), { config }, w.teacher, third.id)).result).toMatchObject({ reason: "limit_reached" });
   });

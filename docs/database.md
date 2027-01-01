@@ -32,6 +32,16 @@
 >   transaction as user changes. A student is marked as left (`is_active = false`, `left_on`, `left_reason`), never
 >   deleted. Access is read from `class_teachers` and `student_guardians` on every request (`src/lib/school/access.ts`).
 >   A changed password (`PASSWORD_CHANGED` in `audit_logs`) ends every other session of that user in the same transaction.
+> - **Student fields (migration `20270101100000_student_fields`):** `students` gets `first_name` and `last_name`
+>   (`full_name` stays: the code keeps it equal to first + last, and every list, search and message uses it),
+>   `gender` (`MALE`, `FEMALE`) and `program` (`QAIDA`, `NAZRAH`, `HIFZ`, `TAJWEED`, `MURAJAAH`), both empty for
+>   students added before and never guessed, and `admission_no` (unique, filled by the database from one counter,
+>   for example `QSA-2027-004`, so two students can never share one). `date_of_birth` and `class_id` may now be empty.
+>   A student with no class is seen only by administrators (and by a linked parent), never by a teacher, because a
+>   teacher's access comes from the class. The AI agent gets no age when there is no date of birth. New table
+>   `guardian_contacts`: a parent or guardian with a name and phone but no sign-in account (no email was given); it gives no
+>   access to anything. Existing students were split into first and last name (first word, and the rest) and
+>   numbered in the order they were added, using the year they joined.
 > - **Lessons, mistakes and attendance (Day 4, migration `20261229100000_lesson_voiding_and_rules`):** `lessons` gets
 >   `voided_at` and `voided_by` (both set or both empty, a check rule): a wrong lesson is voided, never deleted, and a
 >   voided lesson is left out of progress. Two database triggers refuse a lesson whose last ayah is beyond its surah (or

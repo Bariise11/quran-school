@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentConfig } from "@/lib/agent/config";
@@ -43,7 +44,7 @@ beforeAll(async () => {
   await prisma.user.update({ where: { id: parent.id }, data: { phone: SECRETS.parentPhone } });
   const cls = await prisma.class.create({ data: { name: SECRETS.className } });
   await prisma.classTeacher.create({ data: { classId: cls.id, teacherId: teacher.id, role: "MAIN" } });
-  const student = await prisma.student.create({ data: { fullName: SECRETS.studentName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: cls.id, leftReason: SECRETS.leavingNote } });
+  const student = await prisma.student.create({ data: { fullName: SECRETS.studentName, ...splitName(SECRETS.studentName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId: cls.id, leftReason: SECRETS.leavingNote } });
   await prisma.studentGuardian.create({ data: { studentId: student.id, parentId: parent.id, relationship: "MOTHER" } });
   const lesson = await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-20"), surahNumber: 1, startAyah: 1, endAyah: 7, lessonType: "NEW", status: "PASSED" } });
   await prisma.lesson.create({ data: { studentId: student.id, lessonDate: day("2026-06-25"), surahNumber: 2, startAyah: 1, endAyah: 3, lessonType: "NEW", status: "WEAK" } });

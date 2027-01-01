@@ -153,7 +153,7 @@ export function NewParentForm({ studentId }: { studentId: number }) {
   );
 }
 
-export function MoveStudentForm({ studentId, currentClassId, classes }: { studentId: number; currentClassId: number; classes: ClassOption[] }) {
+export function MoveStudentForm({ studentId, currentClassId, classes }: { studentId: number; currentClassId: number | null; classes: ClassOption[] }) {
   const [state, formAction] = useActionState<AdminFormState, FormData>(moveStudentAction, {});
   const errors = state.fieldErrors ?? {};
   const others = classes.filter((option) => option.id !== currentClassId);

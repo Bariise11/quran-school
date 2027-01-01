@@ -145,7 +145,7 @@ async function Students({ searchParams }: Props) {
                         {student.fullName}
                       </Link>
                     </th>
-                    <td className="px-4 py-3">{student.class.name}</td>
+                    <td className="px-4 py-3">{student.class?.name ?? <span className="text-muted">No class</span>}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-muted">{formatDate(student.joinedOn)}</td>
                     <td className="px-4 py-3">{student._count.guardians === 0 ? <span className="text-muted">None linked</span> : student._count.guardians}</td>
                     <td className="px-4 py-3">
@@ -170,7 +170,7 @@ async function Students({ searchParams }: Props) {
                     <StudentStatus active={student.isActive} leftOn={student.leftOn} />
                   </div>
                   <p className="mt-1 text-sm text-muted">
-                    {student.class.name} · {student._count.guardians === 0 ? "No parent linked" : `${student._count.guardians} ${student._count.guardians === 1 ? "parent" : "parents"}`}
+                    {student.class?.name ?? "No class"} · {student._count.guardians === 0 ? "No parent linked" : `${student._count.guardians} ${student._count.guardians === 1 ? "parent" : "parents"}`}
                   </p>
                 </Link>
               </li>

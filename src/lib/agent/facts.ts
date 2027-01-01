@@ -15,7 +15,7 @@ import { MISTAKE_WEEKS, RATING_WINDOW_DAYS, computeCandidates, countPlanProgress
 
 export type Facts = {
   studentId: number;
-  ageYears: number;
+  ageYears: number | null; // null when the school has no date of birth
   week: { startsInDays: number; slots: { slot: number; weekday: number }[] }; // weekday: 1 = Monday ... 7 = Sunday
   progress: {
     pagesMemorized: number;
@@ -139,7 +139,7 @@ export async function loadFacts(studentId: number, now: Date): Promise<LoadedFac
 
   const facts: Facts = {
     studentId,
-    ageYears: Math.floor(daysBetween(today, student.dateOfBirth) / 365.25),
+    ageYears: student.dateOfBirth ? Math.floor(daysBetween(today, student.dateOfBirth) / 365.25) : null,
     week: { startsInDays: daysBetween(week.weekStart, today), slots: week.days.map((d) => ({ slot: d.slot, weekday: d.weekday })) },
     progress: {
       pagesMemorized: progress.pagesMemorized,

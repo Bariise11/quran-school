@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Role, UserStatus } from "@/generated/prisma/enums";
 import { verifyPassword } from "@/lib/auth/password";
@@ -30,7 +31,7 @@ const parent = (email = "parent@example.invalid") => createTestUser({ role: "PAR
 const makeClass = (name = "Hifz A", isActive = true) => prisma.class.create({ data: { name, isActive } });
 const studentData = { name: "Amina Yusuf", dateOfBirth: "2014-03-09", joinedOn: "2025-09-01" };
 const makeStudent = async (classId: number, over: Record<string, unknown> = {}) =>
-  prisma.student.create({ data: { fullName: "Amina Yusuf", dateOfBirth: new Date("2014-03-09T00:00:00Z"), joinedOn: new Date("2025-09-01T00:00:00Z"), classId, ...over } });
+  prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: new Date("2014-03-09T00:00:00Z"), joinedOn: new Date("2025-09-01T00:00:00Z"), classId, ...over } });
 const audit = async () => (await prisma.auditLog.findMany({ orderBy: { id: "asc" } })).map((e) => e.action);
 
 describe("only an active administrator can change anything", () => {
@@ -223,7 +224,7 @@ describe("students", () => {
 
     const student = await prisma.student.findFirstOrThrow();
     expect(student).toMatchObject({ fullName: "Amina Yusuf", classId: c.id, isActive: true, leftOn: null });
-    expect(student.dateOfBirth.toISOString()).toBe("2014-03-09T00:00:00.000Z");
+    expect(student.dateOfBirth?.toISOString()).toBe("2014-03-09T00:00:00.000Z");
     expect(student.joinedOn.toISOString()).toBe("2025-09-01T00:00:00.000Z");
     const entry = (await prisma.auditLog.findMany())[0];
     expect(entry).toMatchObject({ action: "STUDENT_CREATED", entityType: "student" });

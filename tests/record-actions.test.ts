@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { cookies, headers } from "next/headers";
 import { io } from "next/cache";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +55,7 @@ async function world() {
   const other = await createTestUser({ role: "TEACHER", email: "other@example.invalid" });
   const c = await prisma.class.create({ data: { name: "Hifz A" } });
   await prisma.classTeacher.create({ data: { classId: c.id, teacherId: teacher.id, role: "MAIN" } });
-  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2020-01-01"), classId: c.id } });
+  const s = await prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2020-01-01"), classId: c.id } });
   const lesson = await prisma.lesson.create({ data: { studentId: s.id, lessonDate: new Date(`${yesterday}T00:00:00Z`), surahNumber: 1, startAyah: 1, endAyah: 3, lessonType: "NEW", status: "PASSED" } });
   return { teacher, other, c, s, lesson };
 }
@@ -153,7 +154,7 @@ describe("what a teacher can do through the actions", () => {
 
   it("saves attendance from one field per student, and goes back to the class", async () => {
     const { teacher, c, s } = await world();
-    const s2 = await prisma.student.create({ data: { fullName: "Bilal", dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2020-01-01"), classId: c.id } });
+    const s2 = await prisma.student.create({ data: { fullName: "Bilal", ...splitName("Bilal"), dateOfBirth: new Date("2014-03-09"), joinedOn: new Date("2020-01-01"), classId: c.id } });
     await signInAs(teacher);
     await expect(saveAttendanceAction({}, form({ classId: String(c.id), date: yesterday, [`status_${s.id}`]: "PRESENT", [`status_${s2.id}`]: "LATE", note: "ignored" }))).rejects.toThrow(
       `NEXT_REDIRECT:/teacher/classes/${c.id}?done=attendanceSaved`,

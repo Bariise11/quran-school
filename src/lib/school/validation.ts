@@ -74,6 +74,13 @@ export const guardianSchema = z.object({
   relationship: z.enum(GUARDIAN_RELATIONSHIPS, { error: "Choose how this person is related." }),
 });
 
+// The first word is the first name and the rest is the last name (a one-word
+// name has an empty last name). The database keeps both, and the full name.
+export function splitName(fullName: string): { firstName: string; lastName: string } {
+  const [firstName = "", ...rest] = fullName.trim().split(/\s+/);
+  return { firstName, lastName: rest.join(" ") };
+}
+
 // A parent typed in while adding a student: a new PARENT account. The field
 // names start with "parent" so they never clash with the student's own name.
 export const newParentSchema = z

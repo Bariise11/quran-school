@@ -128,7 +128,8 @@ export async function recordLesson(actor: Who, input: Record<string, unknown>, i
 
   return runAsTeacher(actor.id, async (tx, teacher) => {
     const student = await tx.student.findFirst({ where: { AND: [{ id: studentId }, studentScope(teacher)] }, select: { id: true, classId: true, joinedOn: true } });
-    if (!student) throw notFound("student");
+    // A student without a class is never in a teacher's scope; checked again here so the result can rely on it.
+    if (!student || student.classId === null) throw notFound("student");
     if (lesson.lessonDate < student.joinedOn) {
       throw new Refused("invalid_target", "", { lessonDate: ["The lesson can not be before the student joined the school."] });
     }

@@ -60,14 +60,18 @@ async function StudentDetails({ params, searchParams }: Props) {
             <div>
               <dt className="text-muted">Class</dt>
               <dd className="mt-0.5">
-                <Link href={`/admin/classes/${student.class.id}`} className="font-medium underline underline-offset-4">
-                  {student.class.name}
-                </Link>
+                {student.class ? (
+                  <Link href={`/admin/classes/${student.class.id}`} className="font-medium underline underline-offset-4">
+                    {student.class.name}
+                  </Link>
+                ) : (
+                  <span className="text-muted">No class yet</span>
+                )}
               </dd>
             </div>
             <div>
               <dt className="text-muted">Date of birth</dt>
-              <dd className="mt-0.5">{formatDate(student.dateOfBirth)}</dd>
+              <dd className="mt-0.5">{student.dateOfBirth ? formatDate(student.dateOfBirth) : <span className="text-muted">Not given</span>}</dd>
             </div>
             <div>
               <dt className="text-muted">Joined</dt>
@@ -89,7 +93,7 @@ async function StudentDetails({ params, searchParams }: Props) {
         </Card>
 
         <Card title="Details">
-          <StudentForm student={{ id: student.id, name: student.fullName, dateOfBirth: isoDate(student.dateOfBirth), joinedOn: isoDate(student.joinedOn) }} />
+          <StudentForm student={{ id: student.id, name: student.fullName, dateOfBirth: student.dateOfBirth ? isoDate(student.dateOfBirth) : "", joinedOn: isoDate(student.joinedOn) }} />
         </Card>
 
         <Card title="Parents and guardians">
@@ -132,7 +136,7 @@ async function StudentDetails({ params, searchParams }: Props) {
         {student.isActive ? (
           <>
             <Card title="Class">
-              <MoveStudentForm studentId={student.id} currentClassId={student.class.id} classes={activeClasses} />
+              <MoveStudentForm studentId={student.id} currentClassId={student.class?.id ?? null} classes={activeClasses} />
             </Card>
             <Card title="Leaving the school">
               <details className="rounded-xl border border-line">

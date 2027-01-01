@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { MessageKind, Role } from "@/generated/prisma/enums";
@@ -42,7 +43,7 @@ async function build() {
       { classId: classB.id, teacherId: other.id, role: "MAIN" },
     ],
   });
-  const student = (fullName: string, classId: number) => prisma.student.create({ data: { fullName, dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId } });
+  const student = (fullName: string, classId: number) => prisma.student.create({ data: { fullName, ...splitName(fullName), dateOfBirth: day("2015-03-09"), joinedOn: day("2026-01-01"), classId } });
   const s1 = await student("Student One", classA.id);
   const s2 = await student("Student Two", classA.id);
   await prisma.studentGuardian.create({ data: { studentId: s1.id, parentId: parent.id, relationship: "MOTHER", isPrimary: true } });

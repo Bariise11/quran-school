@@ -1,3 +1,4 @@
+import { splitName } from "@/lib/school/validation";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
@@ -29,7 +30,7 @@ async function makeStudent(overrides: Record<string, unknown> = {}) {
   const klass = await prisma.class.create({ data: { name: "Class A" } });
   return prisma.student.create({
     data: {
-      fullName: "Test Student",
+      fullName: "Test Student", ...splitName("Test Student"),
       dateOfBirth: new Date("2015-01-01"),
       classId: klass.id,
       joinedOn: new Date("2026-01-01"),
@@ -82,6 +83,68 @@ describe("students", () => {
   it("accepts an inactive student with a leaving date", async () => {
     const student = await makeStudent({ isActive: false, leftOn: new Date("2026-06-01"), leftReason: "moved" });
     expect(student.isActive).toBe(false);
+  });
+});
+
+describe("student details", () => {
+  it("gives every new student an admission number that looks like QSA-2027-004", async () => {
+    const a = await makeStudent();
+    expect(a.admissionNo).toMatch(/^QSA-\d{4}-\d{3,}$/);
+    expect(a.admissionNo.slice(4, 8)).toBe(String(new Date().getUTCFullYear()));
+  });
+
+  it("never gives two students the same number, even when they are added at the same moment", async () => {
+    const klass = await prisma.class.create({ data: { name: "Class A" } });
+    const added = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        prisma.student.create({ data: { fullName: `Student ${i}`, firstName: "Student", lastName: String(i), dateOfBirth: new Date("2015-01-01"), classId: klass.id, joinedOn: new Date("2026-01-01") } }),
+      ),
+    );
+    expect(new Set(added.map((s) => s.admissionNo)).size).toBe(8);
+  });
+
+  it("keeps numbers unique and whole after the 999th student (a number is never cut short)", async () => {
+    await prisma.$executeRawUnsafe(`SELECT setval('admission_no_seq', 998)`);
+    const numbers = [];
+    for (let i = 0; i < 4; i++) numbers.push((await makeStudent({ fullName: `Student ${i}`, firstName: `S${i}` })).admissionNo.slice(-4));
+    expect(numbers).toEqual(["-999", "1000", "1001", "1002"]);
+  });
+
+  it("refuses an admission number that is already used", async () => {
+    const a = await makeStudent();
+    await expect(makeStudent({ admissionNo: a.admissionNo })).rejects.toThrow(/admission_no/);
+  });
+
+  it("refuses a blank first name, and accepts a one-word name with an empty last name", async () => {
+    await expect(makeStudent({ firstName: "  " })).rejects.toThrow(/students_first_name_not_blank/);
+    expect(await makeStudent({ fullName: "Madonna", firstName: "Madonna", lastName: "" })).toMatchObject({ lastName: "" });
+  });
+
+  it("accepts a student with no date of birth, no class, no gender and no program (an older record)", async () => {
+    const s = await makeStudent({ dateOfBirth: null, classId: null });
+    expect(s).toMatchObject({ dateOfBirth: null, classId: null, gender: null, program: null });
+  });
+
+  it("stores a gender and a program, and refuses a value outside the list", async () => {
+    const s = await makeStudent({ gender: "FEMALE", program: "MURAJAAH" });
+    expect(s).toMatchObject({ gender: "FEMALE", program: "MURAJAAH" });
+    await expect(prisma.$executeRawUnsafe(`UPDATE "students" SET "program" = 'KARATE' WHERE "id" = ${s.id}`)).rejects.toThrow(/program/);
+    await expect(prisma.$executeRawUnsafe(`UPDATE "students" SET "gender" = 'OTHER' WHERE "id" = ${s.id}`)).rejects.toThrow(/gender/);
+  });
+
+  it("keeps a parent contact without an account, and refuses a blank name or phone", async () => {
+    const s = await makeStudent();
+    const contact = await prisma.guardianContact.create({ data: { studentId: s.id, fullName: "Fatima Yusuf", phone: "+252 61 555 0100", relationship: "MOTHER", isPrimary: true } });
+    expect(contact).toMatchObject({ studentId: s.id, isPrimary: true });
+    await expect(prisma.guardianContact.create({ data: { studentId: s.id, fullName: " ", phone: "+252 61 555 0100", relationship: "FATHER" } })).rejects.toThrow(/guardian_contacts_not_blank/);
+    await expect(prisma.guardianContact.create({ data: { studentId: s.id, fullName: "Yusuf Ali", phone: "", relationship: "FATHER" } })).rejects.toThrow(/guardian_contacts_not_blank/);
+  });
+
+  it("does not allow a student who has a parent contact to be hard-deleted", async () => {
+    const s = await makeStudent();
+    await prisma.guardianContact.create({ data: { studentId: s.id, fullName: "Fatima Yusuf", phone: "+252 61 555 0100", relationship: "MOTHER" } });
+    await expect(prisma.student.delete({ where: { id: s.id } })).rejects.toThrow();
+    expect(await prisma.student.count()).toBe(1);
   });
 });
 
