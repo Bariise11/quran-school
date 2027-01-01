@@ -33,11 +33,12 @@ export function FieldError({ id, messages }: { id: string; messages: string[] })
 }
 
 // A label, the input (passed as children) and its error and hint.
-export function Field({ id, label, errors, hint, children }: { id: string; label: string; errors?: string[]; hint?: string; children: ReactNode }) {
+export function Field({ id, label, optional = false, errors, hint, children }: { id: string; label: string; optional?: boolean; errors?: string[]; hint?: string; children: ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
         {label}
+        {optional ? <> <span className="text-xs font-normal text-muted">· Optional</span></> : null}
       </label>
       {children}
       {hint && !errors ? <p className="mt-1.5 text-sm text-muted">{hint}</p> : null}

@@ -48,7 +48,7 @@ beforeEach(async () => {
 });
 afterAll(disconnect);
 
-const studentFields = { name: "Amina Yusuf", dateOfBirth: "2014-03-09", joinedOn: "2025-09-01" };
+const studentFields = { firstName: "Amina", lastName: "Yusuf", gender: "FEMALE", program: "HIFZ", dateOfBirth: "2014-03-09", joinedOn: "2025-09-01" };
 
 async function world() {
   const c = await prisma.class.create({ data: { name: "Hifz A" } });
@@ -70,7 +70,7 @@ describe("every class and student action checks for an administrator itself, bef
       () => assignTeacherAction({}, form({ classId: ids.classId, teacherId: ids.teacherId, role: "MAIN" })),
       () => unassignTeacherAction({}, form({ classId: ids.classId, teacherId: ids.teacherId })),
       () => createStudentAction({}, form({ ...studentFields, classId: ids.classId })),
-      () => updateStudentAction({}, form({ studentId: ids.studentId, ...studentFields, name: "Changed Name" })),
+      () => updateStudentAction({}, form({ studentId: ids.studentId, ...studentFields, firstName: "Changed" })),
       () => moveStudentAction({}, form({ studentId: ids.studentId, classId: String(spare.id) })),
       () => leaveStudentAction({}, form({ studentId: ids.studentId, reason: "moved away", leftOn: "" })),
       () => reactivateStudentAction({}, form({ studentId: ids.studentId })),
@@ -146,7 +146,7 @@ describe("what an administrator can do through the actions", () => {
     expect(wrong.fieldErrors?.dateOfBirth).toBeTruthy();
     expect(wrong.values).toMatchObject({ ...studentFields, dateOfBirth: "2030-01-01", classId: String(c.id) });
 
-    await expect(createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id) }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
+    await expect(createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: String(c.id) }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
     const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" } });
 
     await expect(linkGuardianAction({}, form({ studentId: String(bilal.id), parentId: String(p.id), relationship: "FATHER" }))).rejects.toThrow(`NEXT_REDIRECT:/admin/students/${bilal.id}?done=parentLinked`);
@@ -156,23 +156,62 @@ describe("what an administrator can do through the actions", () => {
   it("adds a student with a new parent typed in, and never sends a password back to the form", async () => {
     await signInAs("ADMIN");
     const { c } = await world();
-    const parent = { parentMode: "new", parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "+252 61 555 0100", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
+    const parent = { parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "+252 61 555 0100", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
 
-    const wrong = await createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id), ...parent, parentConfirmPassword: "different 1234567" }));
+    const wrong = await createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: String(c.id), ...parent, parentConfirmPassword: "different 1234567" }));
     expect(wrong.fieldErrors?.parentConfirmPassword).toBeTruthy();
-    expect(wrong.values).toMatchObject({ parentMode: "new", parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid" });
+    expect(wrong.values).toMatchObject({ parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid" });
     expect(JSON.stringify(wrong)).not.toContain("password 123");
     expect(JSON.stringify(wrong)).not.toContain("different");
     expect(await prisma.student.count({ where: { fullName: "Bilal Yusuf" } })).toBe(0);
 
-    await expect(createStudentAction({}, form({ ...studentFields, name: "Bilal Yusuf", classId: String(c.id), ...parent }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
+    await expect(createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: String(c.id), ...parent }))).rejects.toThrow(/NEXT_REDIRECT:\/admin\/students\/\d+\?done=studentCreated/);
     const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" }, include: { guardians: { include: { parent: true } } } });
     expect(bilal.guardians).toMatchObject([{ relationship: "MOTHER", isPrimary: true, parent: { fullName: "Fatima Yusuf", email: "fatima@example.invalid", role: "PARENT", status: "ACTIVE" } }]);
   });
 
+  it("adds a parent without an email as a contact: no account, no password asked, and a plain message", async () => {
+    await signInAs("ADMIN");
+    const { c } = await world();
+    const contact = { parentName: "Fatima Yusuf", parentPhone: "+252 61 555 0100", parentEmail: "", relationship: "MOTHER" };
+
+    await expect(createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: String(c.id), ...contact }))).rejects.toThrow(/\?done=studentCreatedWithContact$/);
+    const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" }, include: { guardians: true, guardianContacts: true } });
+    expect(bilal.guardians).toEqual([]);
+    expect(bilal.guardianContacts).toMatchObject([{ fullName: "Fatima Yusuf", phone: "+252 61 555 0100", relationship: "MOTHER", isPrimary: true }]);
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(1); // only the one made by world()
+  });
+
+  it("asks for the parent's phone when a name is typed, and for a password only when an email is typed", async () => {
+    await signInAs("ADMIN");
+    const { c } = await world();
+    const base = { ...studentFields, firstName: "Bilal", classId: String(c.id) };
+
+    const noPhone = await createStudentAction({}, form({ ...base, parentName: "Fatima Yusuf", relationship: "MOTHER" }));
+    expect(noPhone.fieldErrors?.parentPhone).toBeTruthy();
+    const noPassword = await createStudentAction({}, form({ ...base, parentName: "Fatima Yusuf", parentPhone: "+252 61 555 0100", parentEmail: "fatima@example.invalid", relationship: "MOTHER" }));
+    expect(noPassword.fieldErrors?.parentPassword).toBeTruthy();
+    expect(await prisma.student.count({ where: { fullName: "Bilal Yusuf" } })).toBe(0);
+  });
+
+  it("adds a student without a parent when the parent's name, phone and email are all empty, and with no class", async () => {
+    await signInAs("ADMIN");
+    await world();
+    await expect(createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: "", dateOfBirth: "", relationship: "FATHER" }))).rejects.toThrow(/\?done=studentCreated$/);
+    expect(await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" }, include: { guardians: true, guardianContacts: true } })).toMatchObject({ classId: null, dateOfBirth: null, guardians: [], guardianContacts: [] });
+  });
+
+  it("links the parent account that was chosen from the list", async () => {
+    await signInAs("ADMIN");
+    const { c, p } = await world();
+    await expect(createStudentAction({}, form({ ...studentFields, firstName: "Bilal", classId: String(c.id), parentId: String(p.id), relationship: "FATHER" }))).rejects.toThrow(/\?done=studentCreated$/);
+    const bilal = await prisma.student.findFirstOrThrow({ where: { fullName: "Bilal Yusuf" }, include: { guardians: true } });
+    expect(bilal.guardians).toMatchObject([{ parentId: p.id, relationship: "FATHER", isPrimary: true }]);
+  });
+
   it("adds a new parent from the student's page, and only an administrator can", async () => {
     const { s } = await world();
-    const fields = { studentId: String(s.id), parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
+    const fields = { studentId: String(s.id), parentName: "Fatima Yusuf", parentEmail: "fatima@example.invalid", parentPhone: "+252 61 555 0100", relationship: "MOTHER", parentPassword: "a long password 123", parentConfirmPassword: "a long password 123" };
 
     await signInAs("TEACHER");
     await expect(addNewParentAction({}, form(fields))).rejects.toThrow();

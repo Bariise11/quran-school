@@ -14,29 +14,38 @@ import type { AdminFormState } from "../users/form-state";
 
 const invalidRequest: AdminFormState = { message: "This request is not valid." };
 
-const detailsFrom = (formData: FormData) => ({ name: text(formData.get("name")), dateOfBirth: text(formData.get("dateOfBirth")), joinedOn: text(formData.get("joinedOn")) });
+const detailsFrom = (formData: FormData) => ({
+  firstName: text(formData.get("firstName")),
+  lastName: text(formData.get("lastName")),
+  gender: text(formData.get("gender")),
+  program: text(formData.get("program")),
+  dateOfBirth: text(formData.get("dateOfBirth")),
+  joinedOn: text(formData.get("joinedOn")),
+});
 
-// The new-parent fields as typed. The passwords are used once and never sent back to the form.
+// The parent fields as typed. The passwords are used once and never sent back to the form.
 const newParentFrom = (formData: FormData) => ({
   parentName: text(formData.get("parentName")),
-  parentEmail: text(formData.get("parentEmail")),
   parentPhone: text(formData.get("parentPhone")),
+  parentEmail: text(formData.get("parentEmail")),
   relationship: text(formData.get("relationship")),
 });
 const passwordsFrom = (formData: FormData) => ({ parentPassword: text(formData.get("parentPassword")), parentConfirmPassword: text(formData.get("parentConfirmPassword")) });
 
 export async function createStudentAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
   const admin = await requireRole("ADMIN");
-  const mode = text(formData.get("parentMode"));
   const typed = newParentFrom(formData);
   const parentId = text(formData.get("parentId"));
-  const values = { ...detailsFrom(formData), classId: text(formData.get("classId")), parentMode: mode, parentId, ...typed };
+  const values = { ...detailsFrom(formData), classId: text(formData.get("classId")), parentId, ...typed };
 
-  const parent: ParentChoice =
-    mode === "new" ? { mode, ...typed, ...passwordsFrom(formData) } : mode === "existing" ? { mode, parentId, relationship: typed.relationship } : { mode: "none" };
+  // An existing parent wins. Otherwise a parent is added when a name, phone or email was typed;
+  // with all three empty the student is added without a parent.
+  const typedAny = [typed.parentName, typed.parentPhone, typed.parentEmail].some((value) => value.trim() !== "");
+  const parent: ParentChoice = parentId !== "" ? { mode: "existing", parentId, relationship: typed.relationship } : typedAny ? { mode: "new", ...typed, ...passwordsFrom(formData) } : { mode: "none" };
   const result = await createStudent(admin.id, { ...values, parent }, await clientIp());
   if (!result.ok) return failure(result, values);
-  redirect(`/admin/students/${result.studentId}?done=studentCreated`);
+  const done = parent.mode !== "new" ? "studentCreated" : typed.parentEmail.trim() !== "" ? "studentCreatedWithAccount" : "studentCreatedWithContact";
+  redirect(`/admin/students/${result.studentId}?done=${done}`);
 }
 
 export async function addNewParentAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
@@ -47,7 +56,7 @@ export async function addNewParentAction(_previous: AdminFormState, formData: Fo
 
   const result = await addNewParent(admin.id, studentId, { ...typed, ...passwordsFrom(formData) }, await clientIp());
   if (!result.ok) return failure(result, typed);
-  redirect(`/admin/students/${studentId}?done=parentCreated`);
+  redirect(`/admin/students/${studentId}?done=${typed.parentEmail.trim() !== "" ? "parentCreated" : "parentContactAdded"}`);
 }
 
 export async function updateStudentAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {

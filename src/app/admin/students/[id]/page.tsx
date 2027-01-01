@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/lib/dal";
 import { listClassesFor } from "@/lib/school/access";
 import { getStudentAdminDetails, listLinkableParents } from "@/lib/school/admin-school";
+import { GENDER_LABELS, PROGRAM_LABELS, RELATIONSHIP_LABELS } from "@/lib/school/labels";
 import { parseId } from "@/lib/school/validation";
 import { AppShell, Card } from "../../../_components/app-shell";
 import { Notice } from "../../../_components/form-ui";
@@ -18,7 +19,6 @@ export const metadata: Metadata = { title: "Student" };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-const RELATIONSHIP_LABELS = { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" } as const;
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
 export default function StudentPage(props: Props) {
@@ -70,11 +70,23 @@ async function StudentDetails({ params, searchParams }: Props) {
               </dd>
             </div>
             <div>
+              <dt className="text-muted">Admission no.</dt>
+              <dd className="mt-0.5 font-medium">{student.admissionNo}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Program</dt>
+              <dd className="mt-0.5">{student.program ? PROGRAM_LABELS[student.program] : <span className="text-muted">Not set</span>}</dd>
+            </div>
+            <div>
+              <dt className="text-muted">Gender</dt>
+              <dd className="mt-0.5">{student.gender ? GENDER_LABELS[student.gender] : <span className="text-muted">Not set</span>}</dd>
+            </div>
+            <div>
               <dt className="text-muted">Date of birth</dt>
               <dd className="mt-0.5">{student.dateOfBirth ? formatDate(student.dateOfBirth) : <span className="text-muted">Not given</span>}</dd>
             </div>
             <div>
-              <dt className="text-muted">Joined</dt>
+              <dt className="text-muted">Enrolled on</dt>
               <dd className="mt-0.5">{formatDate(student.joinedOn)}</dd>
             </div>
             {student.leftOn ? (
@@ -93,11 +105,11 @@ async function StudentDetails({ params, searchParams }: Props) {
         </Card>
 
         <Card title="Details">
-          <StudentForm student={{ id: student.id, name: student.fullName, dateOfBirth: student.dateOfBirth ? isoDate(student.dateOfBirth) : "", joinedOn: isoDate(student.joinedOn) }} />
+          <StudentForm student={{ id: student.id, firstName: student.firstName, lastName: student.lastName, gender: student.gender ?? "", program: student.program ?? "", dateOfBirth: student.dateOfBirth ? isoDate(student.dateOfBirth) : "", joinedOn: isoDate(student.joinedOn) }} />
         </Card>
 
         <Card title="Parents and guardians">
-          {student.guardians.length === 0 ? (
+          {student.guardians.length + student.guardianContacts.length === 0 ? (
             <p className="mb-5 text-muted">No parent is linked yet. A parent sees only the children linked here.</p>
           ) : (
             <ul className="mb-6 flex flex-col gap-3">
@@ -124,10 +136,21 @@ async function StudentDetails({ params, searchParams }: Props) {
                   </div>
                 </li>
               ))}
+              {student.guardianContacts.map((contact) => (
+                <li key={`contact-${contact.id}`} className="rounded-2xl border border-line p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium break-words">{contact.fullName}</p>
+                    <Badge>{RELATIONSHIP_LABELS[contact.relationship]}</Badge>
+                    {contact.isPrimary ? <Badge tone="green">Main contact</Badge> : null}
+                    <Badge tone="grey">No sign-in</Badge>
+                  </div>
+                  <p className="mt-0.5 text-sm text-muted">{contact.phone}</p>
+                </li>
+              ))}
             </ul>
           )}
           <h3 className="mb-3 font-medium">Add a new parent</h3>
-          <p className="mb-4 text-sm text-muted">Use this when the parent has no account yet. It creates the account and links it to this student.</p>
+          <p className="mb-4 text-sm text-muted">Use this when the parent is not saved yet. With an email, the parent gets a sign-in account. Without one, the parent is saved as a contact.</p>
           <NewParentForm studentId={student.id} />
           <h3 className="mt-8 mb-3 border-t border-line pt-6 font-medium">Link a parent who already has an account</h3>
           <LinkParentForm studentId={student.id} parents={parents} />

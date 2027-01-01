@@ -29,9 +29,9 @@ const admin = () => createTestUser({ role: "ADMIN" });
 const teacher = (email = "teacher@example.invalid") => createTestUser({ role: "TEACHER", email });
 const parent = (email = "parent@example.invalid") => createTestUser({ role: "PARENT", email });
 const makeClass = (name = "Hifz A", isActive = true) => prisma.class.create({ data: { name, isActive } });
-const studentData = { name: "Amina Yusuf", dateOfBirth: "2014-03-09", joinedOn: "2025-09-01" };
+const studentData = { firstName: "Amina", lastName: "Yusuf", gender: "FEMALE", program: "HIFZ", dateOfBirth: "2014-03-09", joinedOn: "2025-09-01" };
 const makeStudent = async (classId: number, over: Record<string, unknown> = {}) =>
-  prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), dateOfBirth: new Date("2014-03-09T00:00:00Z"), joinedOn: new Date("2025-09-01T00:00:00Z"), classId, ...over } });
+  prisma.student.create({ data: { fullName: "Amina Yusuf", ...splitName("Amina Yusuf"), gender: "FEMALE", program: "HIFZ", dateOfBirth: new Date("2014-03-09T00:00:00Z"), joinedOn: new Date("2025-09-01T00:00:00Z"), classId, ...over } });
 const audit = async () => (await prisma.auditLog.findMany({ orderBy: { id: "asc" } })).map((e) => e.action);
 
 describe("only an active administrator can change anything", () => {
@@ -232,24 +232,38 @@ describe("students", () => {
     expect(JSON.stringify(entry)).not.toContain("2014");
   });
 
+  it("adds a student with no class, no date of birth and no parent, and keeps the new fields", async () => {
+    const a = await admin();
+    const result = await createStudent(a.id, { ...studentData, dateOfBirth: "", classId: "" }, null, NOW);
+    expect(result.ok).toBe(true);
+    const student = await prisma.student.findFirstOrThrow();
+    expect(student).toMatchObject({ fullName: "Amina Yusuf", firstName: "Amina", lastName: "Yusuf", gender: "FEMALE", program: "HIFZ", dateOfBirth: null, classId: null });
+    expect(student.admissionNo).toMatch(/^QSA-\d{4}-\d{3,}$/);
+    expect(await prisma.studentGuardian.count()).toBe(0);
+    expect(await prisma.guardianContact.count()).toBe(0);
+  });
+
   it("accepts an Arabic name", async () => {
     const a = await admin();
     const c = await makeClass();
-    expect((await createStudent(a.id, { ...studentData, name: "أمينة يوسف", classId: c.id }, null, NOW)).ok).toBe(true);
+    expect((await createStudent(a.id, { ...studentData, firstName: "أمينة", lastName: "يوسف", classId: c.id }, null, NOW)).ok).toBe(true);
     expect((await prisma.student.findFirstOrThrow()).fullName).toBe("أمينة يوسف");
   });
 
   it.each([
-    ["no name", { name: "" }, "name"],
-    ["a one-letter name", { name: "A" }, "name"],
-    ["no birth date", { dateOfBirth: "" }, "dateOfBirth"],
+    ["no first name", { firstName: "" }, "firstName"],
+    ["a one-letter first name", { firstName: "A" }, "firstName"],
+    ["no last name", { lastName: "" }, "lastName"],
+    ["no gender", { gender: "" }, "gender"],
+    ["a gender that is not on the list", { gender: "OTHER" }, "gender"],
+    ["no program", { program: "" }, "program"],
+    ["a program that does not exist", { program: "KARATE" }, "program"],
     ["a birth date that is not a date", { dateOfBirth: "tomorrow" }, "dateOfBirth"],
     ["a day that does not exist", { dateOfBirth: "2014-02-30" }, "dateOfBirth"],
     ["a birth date in the future", { dateOfBirth: "2030-01-01" }, "dateOfBirth"],
     ["a birth date before 1900", { dateOfBirth: "1899-12-31" }, "dateOfBirth"],
     ["a joining date in the future", { joinedOn: "2030-01-01" }, "joinedOn"],
     ["a joining date before the birth date", { dateOfBirth: "2014-03-09", joinedOn: "2014-03-08" }, "joinedOn"],
-    ["no class", { classId: "" }, "classId"],
     ["a class that is not a number", { classId: "abc" }, "classId"],
   ])("refuses %s and saves nothing", async (_name, over, field) => {
     const a = await admin();
@@ -276,10 +290,10 @@ describe("students", () => {
     expect(await updateStudent(a.id, s.id, studentData, null, NOW)).toEqual({ ok: true, changed: [] });
     expect(await audit()).toEqual([]);
 
-    const result = await updateStudent(a.id, s.id, { ...studentData, name: "Amina Y. Hassan", joinedOn: "2025-10-01" }, null, NOW);
-    expect(result).toEqual({ ok: true, changed: ["name", "joining date"] });
+    const result = await updateStudent(a.id, s.id, { ...studentData, lastName: "Y. Hassan", joinedOn: "2025-10-01" }, null, NOW);
+    expect(result).toEqual({ ok: true, changed: ["name", "enrolment date"] });
     const entry = (await prisma.auditLog.findMany())[0];
-    expect(entry.details).toEqual({ fields: ["name", "joining date"] });
+    expect(entry.details).toEqual({ fields: ["name", "enrolment date"] });
     expect(JSON.stringify(entry)).not.toContain("Hassan");
     expect(await updateStudent(a.id, 999999, studentData, null, NOW)).toMatchObject({ ok: false, reason: "not_found" });
   });
@@ -402,6 +416,41 @@ describe("adding a student together with a parent", () => {
     expect(JSON.stringify(await prisma.auditLog.findMany())).not.toContain("long password");
   });
 
+  it("saves a parent without an email as a contact: no account is made, and the audit trail holds no personal data", async () => {
+    const a = await admin();
+    const c = await makeClass();
+    const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: { ...newParent, parentEmail: "  ", parentPassword: "", parentConfirmPassword: "" } }, null, NOW);
+    expect(result.ok).toBe(true);
+
+    expect(await prisma.user.count({ where: { role: "PARENT" } })).toBe(0);
+    expect(await prisma.studentGuardian.count()).toBe(0);
+    expect(await prisma.guardianContact.findFirstOrThrow()).toMatchObject({ fullName: "Fatima Yusuf", phone: "+252 61 555 0100", relationship: "MOTHER", isPrimary: true });
+    expect(await audit()).toEqual(["STUDENT_CREATED", "GUARDIAN_CONTACT_ADDED"]);
+    const trail = JSON.stringify(await prisma.auditLog.findMany());
+    expect(trail).not.toContain("Fatima");
+    expect(trail).not.toContain("555");
+  });
+
+  it("needs the phone for a parent, with or without an email", async () => {
+    const a = await admin();
+    const c = await makeClass();
+    for (const parentEmail of ["", newParent.parentEmail]) {
+      const result = await createStudent(a.id, { ...studentData, classId: c.id, parent: { ...newParent, parentEmail, parentPhone: "" } }, null, NOW);
+      if (result.ok || result.reason !== "invalid_input") throw new Error("expected invalid input");
+      expect(Object.keys(result.fieldErrors)).toContain("parentPhone");
+    }
+    expect(await prisma.student.count()).toBe(0);
+  });
+
+  it("makes only the first parent the main contact, whether they are an account or a contact", async () => {
+    const a = await admin();
+    const s = await makeStudent((await makeClass()).id);
+    expect((await addNewParent(a.id, s.id, { ...newParent, parentEmail: "" }, null, NOW)).ok).toBe(true);
+    expect((await addNewParent(a.id, s.id, { ...newParent, parentName: "Yusuf Ali", relationship: "FATHER" }, null, NOW)).ok).toBe(true);
+    expect((await prisma.guardianContact.findMany()).map((g) => [g.relationship, g.isPrimary])).toEqual([["MOTHER", true]]);
+    expect((await prisma.studentGuardian.findMany()).map((g) => [g.relationship, g.isPrimary])).toEqual([["FATHER", false]]);
+  });
+
   it("links a parent account that already exists", async () => {
     const a = await admin();
     const p = await parent();
@@ -440,9 +489,9 @@ describe("adding a student together with a parent", () => {
   it("shows the student's mistakes and the parent's mistakes together", async () => {
     const a = await admin();
     const c = await makeClass();
-    const result = await createStudent(a.id, { ...studentData, name: "", classId: c.id, parent: { ...newParent, parentName: "" } }, null, NOW);
+    const result = await createStudent(a.id, { ...studentData, firstName: "", classId: c.id, parent: { ...newParent, parentName: "" } }, null, NOW);
     if (result.ok || result.reason !== "invalid_input") throw new Error("expected invalid input");
-    expect(Object.keys(result.fieldErrors).sort()).toEqual(["name", "parentName"]);
+    expect(Object.keys(result.fieldErrors).sort()).toEqual(["firstName", "parentName"]);
   });
 
   it("refuses an email another account uses, shows it under the email field, and saves nothing", async () => {

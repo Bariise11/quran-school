@@ -41,19 +41,47 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // can start before the server day (UTC) does.
 const latestAllowed = (now: Date) => new Date(now.getTime() + DAY_MS);
 
+export const GENDERS = ["MALE", "FEMALE"] as const;
+export const PROGRAMS = ["QAIDA", "NAZRAH", "HIFZ", "TAJWEED", "MURAJAAH"] as const;
+
+// One part of a name (first or last). Arabic and other scripts are fine.
+const namePart = (label: string) =>
+  z
+    .string()
+    .transform((value) => value.trim().replace(/\s+/g, " "))
+    .pipe(
+      z
+        .string()
+        .min(2, `Enter the ${label}.`)
+        .max(50, `The ${label} is too long (50 characters at most).`)
+        .refine((value) => !/\p{Cc}/u.test(value), "The name contains characters that are not allowed."),
+    );
+
+// Empty means "not given" and is saved as null.
+const optionalDate = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? null : value))
+  .pipe(z.union([z.null(), dateField("")]));
+
 export function studentDetailsSchema(now: Date) {
   return z
     .object({
-      name: nameSchema,
-      dateOfBirth: dateField("Enter the date of birth."),
-      joinedOn: dateField("Enter the date the student joined."),
+      firstName: namePart("first name"),
+      lastName: namePart("last name"),
+      gender: z.enum(GENDERS, { error: "Choose Male or Female." }),
+      program: z.enum(PROGRAMS, { error: "Choose a program." }),
+      dateOfBirth: optionalDate,
+      joinedOn: dateField("Enter the date the student enrolled."),
     })
     .superRefine((value, ctx) => {
       const problem = (path: string, message: string) => ctx.addIssue({ code: "custom", message, path: [path] });
-      if (value.dateOfBirth < EARLIEST_BIRTH) problem("dateOfBirth", "Check the date of birth.");
-      else if (value.dateOfBirth > latestAllowed(now)) problem("dateOfBirth", "The date of birth can not be in the future.");
-      if (value.joinedOn > latestAllowed(now)) problem("joinedOn", "The joining date can not be in the future.");
-      else if (value.joinedOn < value.dateOfBirth) problem("joinedOn", "The joining date can not be before the date of birth.");
+      if (value.dateOfBirth) {
+        if (value.dateOfBirth < EARLIEST_BIRTH) problem("dateOfBirth", "Check the date of birth.");
+        else if (value.dateOfBirth > latestAllowed(now)) problem("dateOfBirth", "The date of birth can not be in the future.");
+      }
+      if (value.joinedOn > latestAllowed(now)) problem("joinedOn", "The enrolment date can not be in the future.");
+      else if (value.dateOfBirth && value.joinedOn < value.dateOfBirth) problem("joinedOn", "The enrolment date can not be before the date of birth.");
     });
 }
 
@@ -75,24 +103,35 @@ export const guardianSchema = z.object({
 });
 
 // The first word is the first name and the rest is the last name (a one-word
-// name has an empty last name). The database keeps both, and the full name.
+// name has an empty last name). Used to fill the name columns of test records
+// and of old records; the forms ask for the two parts separately.
 export function splitName(fullName: string): { firstName: string; lastName: string } {
   const [firstName = "", ...rest] = fullName.trim().split(/\s+/);
   return { firstName, lastName: rest.join(" ") };
 }
 
-// A parent typed in while adding a student: a new PARENT account. The field
-// names start with "parent" so they never clash with the student's own name.
+// A parent typed in while adding a student. The field names start with "parent"
+// so they never clash with the student's own fields. The phone is required. An
+// email makes a sign-in account (then a password is required too); without an
+// email the parent is only a contact record.
 export const newParentSchema = z
   .object({
     parentName: nameSchema,
-    parentEmail: emailSchema,
-    parentPhone: phoneSchema,
+    parentPhone: phoneSchema.refine((value) => value !== null, "Enter the parent's phone number."),
+    parentEmail: z
+      .string()
+      .trim()
+      .pipe(z.union([z.literal("").transform(() => null), emailSchema])),
     relationship: guardianSchema.shape.relationship,
-    parentPassword: newPasswordSchema,
+    parentPassword: z.string(),
     parentConfirmPassword: z.string(),
   })
-  .refine((value) => value.parentPassword === value.parentConfirmPassword, { message: "The two passwords are not the same.", path: ["parentConfirmPassword"] });
+  .superRefine((value, ctx) => {
+    if (!value.parentEmail) return;
+    const password = newPasswordSchema.safeParse(value.parentPassword);
+    if (!password.success) for (const issue of password.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: ["parentPassword"] });
+    else if (value.parentPassword !== value.parentConfirmPassword) ctx.addIssue({ code: "custom", message: "The two passwords are not the same.", path: ["parentConfirmPassword"] });
+  });
 
 export const teacherRoleSchema =z.enum(TEACHER_ROLES, { error: "Choose Main teacher or Assistant." });
 

@@ -40,7 +40,7 @@
 >   A student with no class is seen only by administrators (and by a linked parent), never by a teacher, because a
 >   teacher's access comes from the class. The AI agent gets no age when there is no date of birth. New table
 >   `guardian_contacts`: a parent or guardian with a name and phone but no sign-in account (no email was given); it gives no
->   access to anything. Existing students were split into first and last name (first word, and the rest) and
+>   access to anything. On the Add student page a parent with an email becomes a sign-in account; a parent with only a name and phone is saved in `guardian_contacts` (the phone is required for both). Existing students were split into first and last name (first word, and the rest) and
 >   numbered in the order they were added, using the year they joined.
 > - **Lessons, mistakes and attendance (Day 4, migration `20261229100000_lesson_voiding_and_rules`):** `lessons` gets
 >   `voided_at` and `voided_by` (both set or both empty, a check rule): a wrong lesson is voided, never deleted, and a
