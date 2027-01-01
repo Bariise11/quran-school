@@ -54,7 +54,7 @@ async function StudentDetails({ params, searchParams }: Props) {
         <Card>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{student.fullName}</h1>
-            {student.isActive ? <Badge tone="green">At the school</Badge> : <Badge tone="grey">Left</Badge>}
+            {student.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="grey">Left</Badge>}
           </div>
           <dl className="mt-5 grid gap-x-6 gap-y-3 border-t border-line pt-5 text-sm sm:grid-cols-2">
             <div>

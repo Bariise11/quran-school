@@ -9,7 +9,7 @@ import { AppShell, Card, PageHeader } from "../../../_components/app-shell";
 import { BackLink, Loading } from "../../../_components/page-bits";
 import { StudentForm } from "../student-forms";
 
-export const metadata: Metadata = { title: "Add a student" };
+export const metadata: Metadata = { title: "New student" };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -33,7 +33,7 @@ async function NewStudent({ searchParams }: Props) {
   return (
     <AppShell role="ADMIN" current="/admin/students" wide>
       <BackLink href="/admin/students">All students</BackLink>
-      <PageHeader title="Add a student" intro="Enter the student's details. Add the parent now if you have their name and phone." />
+      <PageHeader title="New student" intro="Enter the student's details. Add the parent now if you have their name and phone." />
       <Card>
         <StudentForm classes={classes.map((item) => ({ id: item.id, name: item.name }))} parents={parents} today={today} preselectedClassId={preselected && classes.some((item) => item.id === preselected) ? preselected : undefined} />
       </Card>

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { loadFacts } from "@/lib/agent/facts";
-import { getStudentFor, listStudentsFor, pageStudentsFor } from "@/lib/school/access";
+import { getStudentFor, listStudentsFor } from "@/lib/school/access";
+import { pageStudentTable } from "@/lib/school/student-table";
 import { markStudentLeft, moveStudent, reactivateStudent } from "@/lib/school/admin-school";
 import { splitName } from "@/lib/school/validation";
 import { prisma } from "@/lib/prisma";
@@ -47,8 +48,8 @@ describe("a student without a class", () => {
     expect(await getStudentFor(w.teacher, w.noClass.id)).toBeNull();
     expect(await getStudentFor(w.otherParent, w.noClass.id)).toBeNull();
     expect(await getStudentFor(w.admin, w.noClass.id)).toMatchObject({ fullName: "Bilal No Class", class: null });
-    expect((await pageStudentsFor(w.teacher, { search: "Bilal" })).total).toBe(0);
-    expect((await pageStudentsFor(w.admin, { search: "Bilal" })).total).toBe(1);
+    expect((await pageStudentTable(w.admin, { search: "Bilal" })).total).toBe(1);
+    expect((await pageStudentTable(w.admin, { classId: "none" })).rows.map((s) => s.fullName)).toEqual(["Bilal No Class"]);
   });
 
   it("can be given a class, and can leave and come back while it has none", async () => {
