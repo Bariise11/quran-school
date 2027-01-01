@@ -78,6 +78,13 @@ export const SmileIcon = (p: Props) => (
     <line x1="15" y1="9" x2="15.01" y2="9" />
   </Icon>
 );
+export const WalletIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2" />
+    <path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3" />
+    <path d="M21 10h-5a2 2 0 0 0 0 4h5z" />
+  </Icon>
+);
 export const PlusIcon = (p: Props) => (
   <Icon {...p}>
     <line x1="12" y1="5" x2="12" y2="19" />

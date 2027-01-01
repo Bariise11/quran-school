@@ -28,11 +28,12 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "num
 export const formatDay = (date: Date) => dayFormat.format(date);
 
 const badge = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
-export function Badge({ tone = "plain", children }: { tone?: "plain" | "green" | "grey"; children: ReactNode }) {
+export function Badge({ tone = "plain", children }: { tone?: "plain" | "green" | "grey" | "red"; children: ReactNode }) {
   const style = {
     plain: "border border-line bg-surface text-foreground",
     green: "bg-pill text-pill-text",
     grey: "border border-field text-muted",
+    red: "border border-danger-line bg-danger-bg text-danger",
   }[tone];
   return <span className={`${badge} ${style}`}>{children}</span>;
 }

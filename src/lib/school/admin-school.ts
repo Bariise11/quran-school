@@ -488,6 +488,7 @@ export async function getStudentAdminDetails(user: Who, studentId: number) {
       admissionNo: true,
       gender: true,
       program: true,
+      monthlyFeeCents: true,
       dateOfBirth: true,
       joinedOn: true,
       isActive: true,

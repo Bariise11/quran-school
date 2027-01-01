@@ -1,5 +1,6 @@
 import type { FeeChargeKind, PaymentMethod } from "@/generated/prisma/enums";
-import { Refused, invalid, runAsAdmin, type AdminResult, type Tx } from "@/lib/admin-tx";
+import { Refused, invalid, runAsAdmin, type AdminResult, type FieldErrors, type Tx } from "@/lib/admin-tx";
+import { z } from "zod";
 import { writeAudit, type AuditEntry } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import type { Who } from "@/lib/school/access";
@@ -27,9 +28,13 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 const tuitionLabel = (month: Date) => `Tuition ${MONTH_NAMES[month.getUTCMonth()]} ${month.getUTCFullYear()}`;
 const lastDayOf = (month: Date) => new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0));
 
-export async function schoolCurrency(): Promise<string> {
-  return (await prisma.schoolSettings.findUnique({ where: { id: 1 }, select: { currency: true } }))?.currency ?? "KES";
+// The currency code the school uses (KES), read from the settings every time it is shown.
+export async function schoolCurrency(db: Pick<Tx, "schoolSettings"> = prisma): Promise<string> {
+  return (await db.schoolSettings.findUnique({ where: { id: 1 }, select: { currency: true } }))?.currency ?? "KES";
 }
+
+// A problem with the reason of a cancel or a void is shown under the reason box.
+const reasonProblem = (error: z.ZodError): AdminResult<never> => ({ ok: false, reason: "invalid_input", fieldErrors: { reason: z.flattenError(error).formErrors } });
 
 // ---------- the state of a charge (worked out, never stored) ----------
 
@@ -78,9 +83,15 @@ export type ChargeInput = { kind: unknown; label?: unknown; month?: unknown; amo
 
 export async function createCharge(actorId: number, studentId: number, input: ChargeInput, ip: string | null = null): Promise<AdminResult<{ chargeId: number }>> {
   const parsed = chargeSchema.safeParse({ kind: text(input.kind), label: text(input.label), month: text(input.month), amount: input.amount, dueOn: text(input.dueOn) });
-  if (!parsed.success) return invalid(parsed.error);
+  // The rules that need more than one field, checked together with the others so every mistake is shown at once.
+  const kindText = text(input.kind);
+  const monthText = text(input.month).trim();
+  const month = monthText === "" ? null : monthField.safeParse(monthText).data ?? null;
+  const fieldErrors: FieldErrors = { ...(parsed.success ? {} : z.flattenError(parsed.error).fieldErrors) };
+  if (kindText === "OTHER" && text(input.label).trim().length < 2 && !fieldErrors.label) fieldErrors.label = ["Enter what the charge is for."];
+  if ((kindText === "TUITION" || monthText !== "") && month === null && !fieldErrors.month) fieldErrors.month = ["Choose a month."];
+  if (!parsed.success || Object.keys(fieldErrors).length > 0) return { ok: false, reason: "invalid_input", fieldErrors };
   const data = parsed.data;
-  const month = data.month.trim() === "" ? null : monthField.parse(data.month);
   const label = data.kind === "TUITION" && data.label === "" && month ? tuitionLabel(month) : data.label;
   const kind: FeeChargeKind = data.kind;
 
@@ -144,7 +155,7 @@ export async function generateMonthlyCharges(
 // void that payment first (so a receipt is never left pointing at a charge that does not exist).
 export async function cancelCharge(actorId: number, chargeId: number, reasonInput: unknown, ip: string | null = null, now: Date = new Date()): Promise<AdminResult> {
   const reason = reasonSchema.safeParse(text(reasonInput));
-  if (!reason.success) return invalid(reason.error);
+  if (!reason.success) return reasonProblem(reason.error);
 
   return runAsAdmin(actorId, async (tx) => {
     const charge = await tx.feeCharge.findUnique({ where: { id: chargeId }, select: { status: true } });
@@ -189,13 +200,14 @@ export async function recordPayment(actorId: number, input: PaymentInput, ip: st
   return runAsAdmin(actorId, async (tx) => {
     const charges = await tx.feeCharge.findMany({ where: { id: { in: ids } }, select: { id: true, label: true, status: true, amountCents: true } });
     const paid = await paidByCharge(tx, ids);
+    const currency = await schoolCurrency(tx);
     for (const piece of data.allocations) {
       const charge = charges.find((c) => c.id === piece.chargeId);
       if (!charge) throw new Refused("not_found", "One of the charges does not exist.", { allocations: ["One of the charges does not exist."] });
       if (charge.status !== "ACTIVE") throw new Refused("invalid_target", `The charge "${charge.label}" is cancelled.`, { allocations: [`The charge "${charge.label}" is cancelled.`] });
       const owed = charge.amountCents - (paid.get(charge.id) ?? 0);
       if (piece.amount > owed) {
-        const message = owed === 0 ? `The charge "${charge.label}" is already paid.` : `The charge "${charge.label}" only has ${formatMoney(owed)} left to pay.`;
+        const message = owed === 0 ? `The charge "${charge.label}" is already paid.` : `The charge "${charge.label}" only has ${formatMoney(owed, currency)} left to pay.`;
         throw new Refused("invalid_target", message, { allocations: [message] });
       }
     }
@@ -219,7 +231,7 @@ export async function recordPayment(actorId: number, input: PaymentInput, ip: st
 // A wrong payment is voided, not deleted: the receipt number stays on record, and the charges it paid owe that money again.
 export async function voidPayment(actorId: number, paymentId: number, reasonInput: unknown, ip: string | null = null, now: Date = new Date()): Promise<AdminResult> {
   const reason = reasonSchema.safeParse(text(reasonInput));
-  if (!reason.success) return invalid(reason.error);
+  if (!reason.success) return reasonProblem(reason.error);
 
   return runAsAdmin(actorId, async (tx) => {
     const payment = await tx.payment.findUnique({ where: { id: paymentId }, select: { status: true, receiptNo: true, amountCents: true } });
@@ -303,6 +315,93 @@ export async function feeTotals(user: Who, range: { from: Date; to: Date }, now:
   };
 }
 
+export const PAYMENT_PAGE_SIZE = 25;
+export const PAYMENT_SEARCH_MAX = 80;
+
+// The payments, newest first, for the payments list: a search by receipt number or payer, a filter by
+// state, and paging. `for` lists the students the payment paid for.
+export async function listPayments(user: Who, filter: { search?: string; status?: "all" | "recorded" | "voided"; page?: number } = {}) {
+  assertAdmin(user);
+  const search = (filter.search ?? "").trim().slice(0, PAYMENT_SEARCH_MAX);
+  const status = filter.status ?? "all";
+  const where = {
+    AND: [
+      status === "all" ? {} : { status: status === "voided" ? ("VOIDED" as const) : ("RECORDED" as const) },
+      search ? { OR: [{ receiptNo: { contains: search, mode: "insensitive" as const } }, { payerName: { contains: search, mode: "insensitive" as const } }] } : {},
+    ],
+  };
+  const total = await prisma.payment.count({ where });
+  const pages = Math.max(Math.ceil(total / PAYMENT_PAGE_SIZE), 1);
+  const page = Math.min(Math.max(Math.trunc(filter.page ?? 1) || 1, 1), pages);
+  const found = await prisma.payment.findMany({
+    where,
+    select: {
+      id: true,
+      receiptNo: true,
+      amountCents: true,
+      paidOn: true,
+      method: true,
+      payerName: true,
+      status: true,
+      allocations: { select: { charge: { select: { student: { select: { id: true, fullName: true } } } } } },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * PAYMENT_PAGE_SIZE,
+    take: PAYMENT_PAGE_SIZE,
+  });
+  const rows = found.map(({ allocations, ...payment }) => ({
+    ...payment,
+    for: [...new Map(allocations.map((a) => [a.charge.student.id, a.charge.student.fullName])).values()],
+  }));
+  return { rows, total, page, pages, from: total === 0 ? 0 : (page - 1) * PAYMENT_PAGE_SIZE + 1, to: (page - 1) * PAYMENT_PAGE_SIZE + rows.length };
+}
+
+// What is still owed by these students (at most 10): their active charges with money left to pay,
+// the one due first first. This is what a payment can be assigned to. A student who has left is
+// included, because what they still owe can still be paid.
+export async function getOpenCharges(user: Who, studentIds: number[], now: Date = new Date()) {
+  assertAdmin(user);
+  const ids = [...new Set(studentIds)].slice(0, 10);
+  const today = await schoolToday(now);
+  const students = await prisma.student.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, fullName: true, admissionNo: true, feeCharges: { where: { status: "ACTIVE" }, select: { id: true, label: true, amountCents: true, dueOn: true, status: true }, orderBy: [{ dueOn: "asc" }, { id: "asc" }] } },
+  });
+  const paid = await paidByCharge(prisma, students.flatMap((s) => s.feeCharges.map((c) => c.id)));
+  // In the order the students were asked for.
+  return ids.flatMap((id) => {
+    const student = students.find((s) => s.id === id);
+    if (!student) return [];
+    const charges = student.feeCharges
+      .map((c) => ({ id: c.id, label: c.label, dueOn: c.dueOn, amountCents: c.amountCents, paidCents: paid.get(c.id) ?? 0, balanceCents: c.amountCents - (paid.get(c.id) ?? 0), state: chargeState(c, paid.get(c.id) ?? 0, today) }))
+      .filter((c) => c.balanceCents > 0);
+    return [{ student: { id: student.id, fullName: student.fullName, admissionNo: student.admissionNo }, charges }];
+  });
+}
+
+// The name to suggest as the payer: the main guardian of the student (an account or a contact), if there is one.
+export async function mainGuardianName(user: Who, studentId: number): Promise<string | null> {
+  assertAdmin(user);
+  const [account, contact] = await Promise.all([
+    prisma.studentGuardian.findFirst({ where: { studentId }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { isPrimary: true, parent: { select: { fullName: true } } } }),
+    prisma.guardianContact.findFirst({ where: { studentId }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { isPrimary: true, fullName: true } }),
+  ]);
+  if (account && (account.isPrimary || !contact)) return account.parent.fullName;
+  return contact?.fullName ?? account?.parent.fullName ?? null;
+}
+
+// The payments that paid charges of one student, newest first, with how much of each went to this student.
+export async function getStudentPayments(user: Who, studentId: number) {
+  assertAdmin(user);
+  const rows = await prisma.paymentAllocation.findMany({
+    where: { charge: { studentId } },
+    select: { amountCents: true, charge: { select: { label: true } }, payment: { select: { id: true, receiptNo: true, paidOn: true, method: true, status: true, createdAt: true } } },
+    orderBy: [{ payment: { createdAt: "desc" } }, { paymentId: "desc" }],
+    take: 100,
+  });
+  return rows.map((r) => ({ paymentId: r.payment.id, receiptNo: r.payment.receiptNo, paidOn: r.payment.paidOn, method: r.payment.method, status: r.payment.status, chargeLabel: r.charge.label, amountCents: r.amountCents }));
+}
+
 // A receipt: the payment and what it paid.
 export async function getReceipt(user: Who, paymentId: number) {
   assertAdmin(user);
@@ -319,8 +418,12 @@ export async function getReceipt(user: Who, paymentId: number) {
       status: true,
       voidedAt: true,
       voidReason: true,
+      voidedBy: { select: { fullName: true } },
+      createdBy: { select: { fullName: true } },
       allocations: { select: { amountCents: true, charge: { select: { id: true, label: true, student: { select: { id: true, fullName: true } } } } }, orderBy: { chargeId: "asc" } },
     },
   });
-  return payment ? { ...payment, currency: await schoolCurrency() } : null;
+  if (!payment) return null;
+  const settings = await prisma.schoolSettings.findUnique({ where: { id: 1 }, select: { currency: true, schoolName: true } });
+  return { ...payment, currency: settings?.currency ?? "KES", schoolName: settings?.schoolName ?? null };
 }

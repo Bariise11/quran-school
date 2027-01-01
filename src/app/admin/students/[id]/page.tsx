@@ -52,9 +52,14 @@ async function StudentDetails({ params, searchParams }: Props) {
 
       <div className="flex flex-col gap-6">
         <Card>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{student.fullName}</h1>
-            {student.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="grey">Left</Badge>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">{student.fullName}</h1>
+              {student.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="grey">Left</Badge>}
+            </div>
+            <Link href={`/admin/students/${student.id}/fees`} className="inline-flex h-10 items-center rounded-lg border border-field bg-surface px-4 text-sm font-semibold transition hover:bg-line/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              Fees
+            </Link>
           </div>
           <dl className="mt-5 grid gap-x-6 gap-y-3 border-t border-line pt-5 text-sm sm:grid-cols-2">
             <div>

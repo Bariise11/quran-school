@@ -42,7 +42,7 @@ export async function AppShell({ role, current, title, wide = false, children }:
       }
     >
       {children}
-      <footer className="mt-10 border-t border-line pt-4">
+      <footer className="mt-10 border-t border-line pt-4 print:hidden">
         <DataCredit />
       </footer>
     </AppFrame>

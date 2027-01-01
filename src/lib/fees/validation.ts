@@ -28,22 +28,15 @@ export const monthField = z
 
 export const chargeKinds = ["TUITION", "OTHER"] as const;
 
-export const chargeSchema = z
-  .object({
-    kind: z.enum(chargeKinds, { error: "Choose the kind of charge." }),
-    // Tuition is made for a month and gets its label from it; another charge needs a label.
-    label: z.string().transform(tidy).pipe(z.string().max(100, "The label is too long (100 characters at most).").refine(noControlCharacters, "The label contains characters that are not allowed.")),
-    month: z.string(),
-    amount: amountField,
-    dueOn: dateField("Enter the due date."),
-  })
-  .superRefine((value, ctx) => {
-    if (value.kind === "OTHER" && value.label.length < 2) ctx.addIssue({ code: "custom", message: "Enter what the charge is for.", path: ["label"] });
-    // A one-off charge may also belong to a month; when it does, the month must be valid.
-    if ((value.kind === "TUITION" || value.month.trim() !== "") && !monthField.safeParse(value.month).success) {
-      ctx.addIssue({ code: "custom", message: "Choose a month.", path: ["month"] });
-    }
-  });
+export const chargeSchema = z.object({
+  kind: z.enum(chargeKinds, { error: "Choose the kind of charge." }),
+  // Tuition is made for a month and gets its label from it; another charge needs a label (checked in createCharge,
+  // together with the month, so that every mistake of the form is shown at once).
+  label: z.string().transform(tidy).pipe(z.string().max(100, "The label is too long (100 characters at most).").refine(noControlCharacters, "The label contains characters that are not allowed.")),
+  month: z.string(),
+  amount: amountField,
+  dueOn: dateField("Enter the due date."),
+});
 
 export const paymentMethods = ["CASH", "BANK_TRANSFER", "MOBILE_MONEY", "OTHER"] as const;
 

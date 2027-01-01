@@ -29,7 +29,7 @@ export function AppFrame({ sidebar, userMenu, title, wide, children }: { sidebar
 
       <aside
         id="side-menu"
-        className={`fixed inset-y-0 left-0 z-40 w-72 transition-[translate,visibility] duration-200 lg:w-64 lg:translate-x-0 ${open ? "translate-x-0" : "max-lg:invisible max-lg:-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 w-72 print:hidden transition-[translate,visibility] duration-200 lg:w-64 lg:translate-x-0 ${open ? "translate-x-0" : "max-lg:invisible max-lg:-translate-x-full"}`}
       >
         {sidebar}
         {open ? (
@@ -39,8 +39,8 @@ export function AppFrame({ sidebar, userMenu, title, wide, children }: { sidebar
         ) : null}
       </aside>
 
-      <div className="flex min-h-dvh flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-background/90 px-4 backdrop-blur sm:px-6">
+      <div className="flex min-h-dvh flex-col lg:pl-64 print:pl-0">
+        <header className="sticky top-0 z-20 flex h-14 print:hidden shrink-0 items-center gap-3 border-b border-line bg-background/90 px-4 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={() => setOpenOn(pathname)}
