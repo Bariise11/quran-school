@@ -211,6 +211,10 @@ model User {
   decidedFlags       StudentFlag[]       @relation("DecidedFlags")
   evaluationsWritten StudentEvaluation[] @relation("EvaluationAuthor")
   evaluationsVoided  StudentEvaluation[] @relation("EvaluationVoider")
+  chargesCreated     FeeCharge[]         @relation("ChargeCreator")
+  chargesCancelled   FeeCharge[]         @relation("ChargeCanceller")
+  paymentsRecorded   Payment[]           @relation("PaymentRecorder")
+  paymentsVoided     Payment[]           @relation("PaymentVoider")
 
   @@index([statusChangedById])
   @@index([status])
@@ -262,26 +266,29 @@ model Class {
 }
 
 model Student {
-  id        Int    @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   // fullName is first + last name, kept by the code, and is what every list, search and message uses.
-  fullName  String @map("full_name")
-  firstName String @map("first_name")
-  lastName  String @map("last_name")
+  fullName    String    @map("full_name")
+  firstName   String    @map("first_name")
+  lastName    String    @map("last_name")
   // Given by the database when the student is added, for example QSA-2026-004.
   admissionNo String    @unique @default(dbgenerated("next_admission_no()")) @map("admission_no")
   gender      Gender?
   program     Program?
   dateOfBirth DateTime? @map("date_of_birth") @db.Date
   // A student may have no class yet. Only administrators can see such a student.
-  classId    Int?      @map("class_id")
-  joinedOn   DateTime  @map("joined_on") @db.Date
-  isActive   Boolean   @default(true) @map("is_active")
-  leftOn     DateTime? @map("left_on") @db.Date
-  leftReason String?   @map("left_reason")
+  classId     Int?      @map("class_id")
+  joinedOn    DateTime  @map("joined_on") @db.Date
+  isActive    Boolean   @default(true) @map("is_active")
+  leftOn      DateTime? @map("left_on") @db.Date
+  leftReason  String?   @map("left_reason")
 
   class            Class?            @relation(fields: [classId], references: [id], onDelete: Restrict)
   guardians        StudentGuardian[]
   guardianContacts GuardianContact[]
+  // The monthly fee in cents, empty when not set. Used to make the month's charges.
+  monthlyFeeCents  Int?              @map("monthly_fee_cents")
+  feeCharges       FeeCharge[]
 
   lessons     Lesson[]
   attendance  Attendance[]
@@ -413,7 +420,7 @@ model QuranAyah {
 model SchoolSettings {
   id                    Int      @id @default(1)
   schoolName            String?  @map("school_name")
-  currency              String   @default("USD")
+  currency              String   @default("KES")
   timezone              String   @default("Africa/Nairobi")
   // ISO weekday numbers: 1 = Monday ... 7 = Sunday. Default: Saturday to Wednesday.
   weekStartDay          Int      @default(6) @map("week_start_day")
@@ -429,6 +436,111 @@ model SchoolSettings {
   updatedAt             DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
 
   @@map("school_settings")
+}
+
+// ---------- fees ----------
+// Money is whole cents (integers), in the currency of school_settings (KES). Payments and
+// allocations can never be edited or deleted: the database refuses it (see the migration).
+
+enum FeeChargeKind {
+  TUITION
+  OTHER
+
+  @@map("fee_charge_kind")
+}
+
+enum FeeChargeStatus {
+  ACTIVE
+  CANCELLED
+
+  @@map("fee_charge_status")
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  OTHER
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  RECORDED
+  VOIDED
+
+  @@map("payment_status")
+}
+
+// An amount a student owes. It is never edited: a wrong charge is cancelled (with a reason) and made again.
+// Whether it is unpaid, partly paid, paid or overdue is worked out from the payments, never stored.
+model FeeCharge {
+  id            Int             @id @default(autoincrement())
+  studentId     Int             @map("student_id")
+  kind          FeeChargeKind   @default(TUITION)
+  label         String
+  // The first day of the month a tuition charge is for. Empty for a one-off charge.
+  periodStart   DateTime?       @map("period_start") @db.Date
+  amountCents   Int             @map("amount_cents")
+  dueOn         DateTime        @map("due_on") @db.Date
+  status        FeeChargeStatus @default(ACTIVE)
+  cancelledAt   DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById Int?            @map("cancelled_by")
+  cancelReason  String?         @map("cancel_reason")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById   Int             @map("created_by")
+
+  student     Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  createdBy   User                @relation("ChargeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy User?               @relation("ChargeCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+
+  @@index([studentId])
+  @@index([periodStart])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("fee_charges")
+}
+
+// Money received. The receipt number comes from a database counter (a gap is possible, a repeat is not).
+// The payer is a name as text: a parent may be only a contact without an account.
+model Payment {
+  id          Int           @id @default(autoincrement())
+  receiptNo   String        @unique @default(dbgenerated("next_receipt_no()")) @map("receipt_no")
+  amountCents Int           @map("amount_cents")
+  paidOn      DateTime      @map("paid_on") @db.Date
+  method      PaymentMethod
+  reference   String?
+  payerName   String        @map("payer_name")
+  status      PaymentStatus @default(RECORDED)
+  voidedAt    DateTime?     @map("voided_at") @db.Timestamptz(3)
+  voidedById  Int?          @map("voided_by")
+  voidReason  String?       @map("void_reason")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById Int           @map("created_by")
+
+  createdBy   User                @relation("PaymentRecorder", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy    User?               @relation("PaymentVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+
+  @@index([paidOn])
+  @@index([createdById])
+  @@index([voidedById])
+  @@map("payments")
+}
+
+// Which charges a payment paid, and how much of each. The pieces of a payment add up to exactly the payment.
+model PaymentAllocation {
+  paymentId   Int @map("payment_id")
+  chargeId    Int @map("charge_id")
+  amountCents Int @map("amount_cents")
+
+  payment Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  charge  FeeCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+
+  @@id([paymentId, chargeId])
+  @@index([chargeId])
+  @@map("payment_allocations")
 }
 
 // Written in the same transaction as the action it records. Never edited or deleted.

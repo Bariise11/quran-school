@@ -5,6 +5,7 @@ import type { AgentConfig } from "@/lib/agent/config";
 import { checkStudentForFlags } from "@/lib/agent/flag-run";
 import { draftParentMessage } from "@/lib/agent/message-run";
 import { draftWeeklyPlan } from "@/lib/agent/run";
+import { createCharge, recordPayment } from "@/lib/fees/fees";
 import { prisma } from "@/lib/prisma";
 import { createTestUser, disconnect, resetDatabase } from "./helpers/db";
 import { fakeApi, message, planItem, toolUse } from "./helpers/fake-api";
@@ -31,6 +32,11 @@ const SECRETS = {
   leavingNote: "free text note zzq about the family",
   privateRatingNote: "Privateratingnotezzq about family trouble",
   sharedRatingNote: "Sharedratingnotezzq praised the work",
+  // Fees: what a family owes and pays is never sent either.
+  feeLabel: "Feelabelzzq Swimming Trip",
+  feePayer: "Payerzzq Fundi",
+  feeReference: "Refzzq88",
+  feeAmountInCents: "9876543",
 };
 
 const sent = { requests: [] as Anthropic.MessageCreateParamsNonStreaming[] };
@@ -62,6 +68,13 @@ beforeAll(async () => {
       { studentId: student.id, date: day("2026-06-29"), status: "ABSENT" },
     ],
   });
+
+  // A fee charge and a payment with distinctive words and a distinctive amount.
+  const admin = await createTestUser({ role: "ADMIN", email: "fees-admin@private-mail.example" });
+  const charge = await createCharge(admin.id, student.id, { kind: "OTHER", label: SECRETS.feeLabel, amount: "98765.43", dueOn: "2026-06-01" });
+  if (!charge.ok) throw new Error("charge refused");
+  const payment = await recordPayment(admin.id, { payerName: SECRETS.feePayer, amount: "98765.43", paidOn: "2026-06-10", method: "CASH", reference: SECRETS.feeReference, allocations: [{ chargeId: charge.chargeId, amount: "98765.43" }] }, null, NOW);
+  if (!payment.ok) throw new Error("payment refused");
 
   // The agent looks at everything it can, then hands in a plan.
   const api = fakeApi([

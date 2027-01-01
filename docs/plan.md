@@ -52,9 +52,9 @@ consistency rule stays on `plans` and `messages`).
 | `plan_items` | the lines of a weekly plan: day, new or revision, surah and ayah range, pages | R4 |
 | `student_flags` | an agent flag: kind, severity, reason, numeric evidence, open, acknowledged or dismissed | R4 |
 | `student_evaluations` | behavior and performance ratings with a daily or weekly note and a "share with parent" choice | N2 |
-| `fee_charges` | an amount a student owes (label, month, due date, active or cancelled) | N3 |
-| `payments` | money received from a parent, with a receipt number; void instead of edit | N3 |
-| `payment_allocations` | which charges a payment paid, and how much | N3 |
+| `fee_charges` | an amount a student owes (kind, label, month, due date, active or cancelled); one tuition charge per student per month | N3 |
+| `payments` | money received, with a receipt number, a method and the payer's name as text; void instead of edit | N3 |
+| `payment_allocations` | which charges a payment paid, and how much; the pieces add up to exactly the payment | N3 |
 | `exams`, `exam_results` | an exam and each student's score and outcome | N4 |
 | `certificates` | issued certificates with a number and verification code; revoked, never deleted | N4 |
 | `audit_logs` | who did what to what and when, for every important action | N5, all |
@@ -147,9 +147,11 @@ and the latest entries, `get_ratings`); the code that builds its input selects n
 searches everything sent to the API for the notes. The audit trail never holds a note.
 `share_with_parent` is false by default.
 
-**Fees (N3).** Amounts are integers in minor units; one currency, from `school_settings`. A payment
-belongs to a paying parent and is split over charges by `payment_allocations`. A payment is
-immutable; `VOIDED` with a reason and who did it. Receipt numbers come from a database sequence
+**Fees (N3, built in Day 9 Part A).** Amounts are integers in minor units (cents); one currency, from `school_settings` (KES). The payer is
+stored as a name (text), because a parent may be only a contact without an account. A payment is split over charges by
+`payment_allocations`, always in full (no credit balance). A payment is
+immutable, enforced by the database; `VOIDED` with a reason, who and when. A charge can not be edited, only cancelled (with a reason), and
+not while recorded money is on it. A charge's state (unpaid, partly paid, paid, overdue, cancelled) is computed, never stored. Receipt numbers come from a database sequence
 (a rolled-back transaction can leave a gap, which is acceptable and explainable). Check rules: amounts
 positive, an allocation never exceeds its payment or its charge (enforced in a locked transaction
 and tested).
@@ -242,7 +244,7 @@ this order, never touching the core (R1 to R6, N1, and the agent's approval rule
 1. **Hosting.** A paid Railway plan for the app and PostgreSQL. Domain name and budget: **not decided yet**.
    Prices are checked and reported before anything is bought. Nothing is deployed until hosting and
    the domain are bought.
-2. **Money.** Currency USD. One monthly fee per student. Partial payments allowed. (Stored as whole cents.)
+2. **Money.** Currency **KES (Kenyan shilling)**, changed from USD on 1 January 2027. One monthly fee per student, stored on the student. Partial payments allowed. (Stored as whole cents, 100 cents to the shilling.) Every payment is fully assigned to existing charges when it is recorded: there is no credit balance and no unassigned money. Receipt numbers look like `R-2027-000123`.
 3. **Mushaf.** The 604-page Madani mushaf.
 4. **Language.** English screens; Arabic names allowed (stored and shown as typed).
 5. **Sign-up.** Parents and teachers sign up. Only the admin links children to parents.

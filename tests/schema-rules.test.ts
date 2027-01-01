@@ -200,7 +200,7 @@ describe("school_settings", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       id: 1,
-      currency: "USD",
+      currency: "KES",
       weekStartDay: 6,
       schoolDays: [6, 7, 1, 2, 3],
       noLessonDays: 7,

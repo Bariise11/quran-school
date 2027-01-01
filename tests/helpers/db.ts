@@ -15,10 +15,10 @@ export async function assertConnectedToTestDatabase(): Promise<void> {
 export async function resetDatabase(): Promise<void> {
   await assertConnectedToTestDatabase();
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE "agent_logs", "student_evaluations", "student_flags", "plan_items", "attendance", "mistakes", "lessons", "plans", "messages", "student_guardians", "class_teachers", "students", "classes", "sessions", "failed_logins", "signup_attempts", "audit_logs", "quran_ayahs", "surahs", "reference_sources", "users" RESTART IDENTITY CASCADE`,
+    `TRUNCATE TABLE "payment_allocations", "payments", "fee_charges", "agent_logs", "student_evaluations", "student_flags", "plan_items", "attendance", "mistakes", "lessons", "plans", "messages", "student_guardians", "class_teachers", "students", "classes", "sessions", "failed_logins", "signup_attempts", "audit_logs", "quran_ayahs", "surahs", "reference_sources", "users" RESTART IDENTITY CASCADE`,
   );
   // The settings row is not emptied (it must always exist), so put its values back to the defaults a test may have changed.
-  await prisma.schoolSettings.update({ where: { id: 1 }, data: { schoolName: null, timezone: "Africa/Nairobi", revisionOverdueDays: 14 } });
+  await prisma.schoolSettings.update({ where: { id: 1 }, data: { schoolName: null, currency: "KES", timezone: "Africa/Nairobi", revisionOverdueDays: 14 } });
 }
 
 let counter = 0;

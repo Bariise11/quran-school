@@ -78,7 +78,7 @@ Kept as is. Not part of the remaining work except where a feature below says it 
 | "Share with parent" (Day 5): a note and its ratings are private unless the teacher ticks the box; a shared entry appears to the parent under "Teacher comments"; nothing private or voided ever does | BUILT |
 | The AI reads rating numbers only (averages and the latest entries); it never reads a note, private or shared (the code selects none, and tests search everything sent); a sixth flag, "performance is dropping", from the ratings | BUILT, fake API only |
 | App redesign, step 1 of 3 (30 December 2026): a fixed green side menu with icons (a drawer on phones), a top bar with the page title and a user menu (change password, sign out), full-width content, and a new administrator dashboard (stat cards, today's attendance by class, open flags, recent activity, quick actions, empty states). Every signed-in page already sits in the new frame; their own content is **not** redesigned yet and waits for approval. Screenshots: `docs/design-review/step-1/` | BUILT, awaiting approval |
-| Automated tests (1,441) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
+| Automated tests (1,576) against a separate test database, including an authorization matrix of every role against every class and student | BUILT |
 
 ## Remaining features
 
@@ -200,7 +200,9 @@ can not); there is no teacher home screen yet (the dashboard still shows counts 
 parent sees the 20 newest shared entries; the fall in performance is judged only on the performance rating (not behavior), over
 fixed windows of 14 days; real AI runs on ratings are not tested (fake API only); tested in headless Edge only.
 
-### N3. Fees — TODO
+### N3. Fees — PART A BUILT (1 January 2027): the database and the money rules. Pages, dashboard cards and the parent's view are not built yet (Parts B and C)
+- **Built (Part A, tested, no screens yet):** the tables `fee_charges`, `payments`, `payment_allocations`; the monthly fee on each student; making a charge, making the month's charges for everyone, cancelling a charge; recording a payment with a receipt number (for example `R-2027-000123`); voiding a payment; the reads for a student's fees, the paid and unpaid list for a month, the totals (collected, owed, overdue) and a receipt. Currency: **KES**. The database itself refuses to edit or delete a payment, refuses allocations that do not add up to the payment, and refuses a charge being overpaid. Only an administrator can read or change any of it. The AI agent never sees fee data (tested).
+- **Not built:** the Finance pages (Part B), the dashboard cards for collected and outstanding money, and the parent's balance and history (Part C), a printable receipt page.
 - Record **charges** (for example a monthly fee) per student, and **payments** received from a parent.
 - Each payment gets a **receipt number** and a printable receipt. A payment is never edited or
   deleted; a mistake is corrected by voiding it with a reason.

@@ -14,7 +14,7 @@
 >   `students.left_on` / `left_reason` were added.
 > - New tables: `signup_attempts`, `reference_sources`, `surahs`, `quran_ayahs` (page 1 to 604 and juz 1 to 30
 >   per ayah, no Quran text; the database refuses an ayah number above the surah's count; still **empty**
->   until the verified import), `school_settings` (one row: USD, week starts Saturday, school days
+>   until the verified import), `school_settings` (one row: KES (was USD until 1 January 2027), week starts Saturday, school days
 >   Saturday to Wednesday, the three "falling behind" thresholds) and `audit_logs` (append-only).
 > - **Quran reference (imported 27 December 2026):** `surahs` (114) and `quran_ayahs` (6,236) are filled by
 >   `npm run quran:import` from Tanzil's `quran-data.xml` (kept in `data/reference/`, CC BY, credit shown in the
@@ -42,6 +42,7 @@
 >   `guardian_contacts`: a parent or guardian with a name and phone but no sign-in account (no email was given); it gives no
 >   access to anything. On the Add student page a parent with an email becomes a sign-in account; a parent with only a name and phone is saved in `guardian_contacts` (the phone is required for both). Existing students were split into first and last name (first word, and the rest) and
 >   numbered in the order they were added, using the year they joined.
+> - **Fees (Day 9 Part A, migration `20270101120000_fees`):** new tables `fee_charges`, `payments`, `payment_allocations`, and `students.monthly_fee_cents`. The school currency is now **KES** (was USD); amounts are whole cents. The database keeps the money rules itself: a payment can only change from `RECORDED` to `VOIDED` (with a reason, who and when) and can never be edited or deleted; allocations can never be edited or deleted; a charge can only be cancelled (with a reason), and not while recorded money is on it; at commit the pieces of a payment add up to exactly the payment and the recorded money on a charge never goes above the charge (the charge row is locked, so two payments at the same moment can not both fit); one tuition charge per student per month; receipt numbers come from one counter (`R-2027-000123`, the prefix is `school_settings.receipt_prefix`, a gap is possible, a repeat is not). Only an administrator can read or change any of it, and the AI agent never sees it.
 > - **Lessons, mistakes and attendance (Day 4, migration `20261229100000_lesson_voiding_and_rules`):** `lessons` gets
 >   `voided_at` and `voided_by` (both set or both empty, a check rule): a wrong lesson is voided, never deleted, and a
 >   voided lesson is left out of progress. Two database triggers refuse a lesson whose last ayah is beyond its surah (or
